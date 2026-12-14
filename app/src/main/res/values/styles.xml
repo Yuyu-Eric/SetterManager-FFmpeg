@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 默认主题（深色兜底）；运行时按当前深浅色切换 AppThemeLight / AppThemeDark，
+         使系统控件（列表、下拉框、勾选框、进度条等）默认文字颜色随外观自适应 -->
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101820</item>
+        <item name="android:statusBarColor">#101820</item>
+        <item name="android:navigationBarColor">#101820</item>
+        <item name="android:textColorPrimary">#F0F6FC</item>
+        <item name="android:textColorSecondary">#AFC0D4</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <style name="AppThemeDark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101820</item>
+        <item name="android:statusBarColor">#101820</item>
+        <item name="android:navigationBarColor">#101820</item>
+        <item name="android:textColorPrimary">#F0F6FC</item>
+        <item name="android:textColorSecondary">#AFC0D4</item>
+        <item name="android:textColorHint">#8FA3BC</item>
+        <item name="android:colorAccent">#5AB4FF</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <style name="AppThemeLight" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F2F5F8</item>
+        <item name="android:statusBarColor">#EEF2F7</item>
+        <item name="android:navigationBarColor">#EEF2F7</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:textColorPrimary">#111827</item>
+        <item name="android:textColorSecondary">#475569</item>
+        <item name="android:textColorHint">#64748B</item>
+        <item name="android:colorAccent">#1D6FB8</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <!-- 圆角弹窗：24dp 大圆角背景，深浅色各一份，文字颜色明确指定 -->
+    <style name="DialogThemeDark" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg_dark</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:textColorPrimary">#F0F6FC</item>
+        <item name="android:textColorSecondary">#AFC0D4</item>
+        <item name="android:textColorHint">#8FA3BC</item>
+        <item name="android:colorAccent">#5AB4FF</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <style name="DialogThemeLight" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg_light</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:textColorPrimary">#111827</item>
+        <item name="android:textColorSecondary">#475569</item>
+        <item name="android:textColorHint">#64748B</item>
+        <item name="android:colorAccent">#1D6FB8</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <!-- 底部面板动画：从屏幕底部滑入/滑出，不从中间掉落 -->
+    <style name="SheetAnimation">
+        <item name="android:windowEnterAnimation">@anim/sheet_enter</item>
+        <item name="android:windowExitAnimation">@anim/sheet_exit</item>
+    </style>
+</resources>
