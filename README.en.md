@@ -18,14 +18,36 @@ Setter Manager is an independently developed file management tool.
 
 ## Two editions
 
-This repository publishes two editions from the same source tree; both can be installed side by side:
+The normal and FFmpeg editions live in two separate repositories sharing the same source tree; both can be installed side by side:
 
 | Edition | Package | App name | Notes |
 | --- | --- | --- | --- |
 | Normal | `com.settermanager.poli` | Setter管理器 | Under 200 KB, no FFmpeg, see [`normal/`](normal/README.md) |
-| FFmpeg | `com.settermanager.poli_ffmpeg` | Setter管理器 FFmpeg版 | Bundled FFmpeg arm64, audio/video conversion in the Toolbox, see [`ffmpeg/`](ffmpeg/README.md) |
+| FFmpeg | `com.settermanager.poli_ffmpeg` | Setter管理器 FFmpeg版 | Bundled FFmpeg arm64; tap an audio/video file to convert, also in long-press menu and Toolbox, see [`ffmpeg/`](ffmpeg/README.md) |
 
 Build both with `./build-variants.sh` (set `SETTER_KEYSTORE_PASS` first; the FFmpeg edition also needs `ffmpeg-bin/arm64-v8a/libffmpeg.so`).
+
+## Installation
+
+1. Install the APK for the edition you want: `Setter管理器.apk` / `setter-manager.apk` (normal, under 200 KB) or `Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` (FFmpeg edition, arm64 only). If Android warns about unknown sources, allow installs from that source.
+2. On first launch, grant "Allow management of all files" when prompted. Without it the app still opens, but some folders stay hidden.
+3. Updates install over the old version with the same signature; settings and data are kept. The two editions have different package names and can coexist.
+4. Language defaults to Simplified Chinese; switch to English in Settings (简体中文 / English / Follow system).
+
+## Audio/video conversion (FFmpeg edition)
+
+The FFmpeg edition bundles FFmpeg 7.1.5 (arm64) for format conversion. The Convert entry is easy to find:
+
+- Tap an audio file (mp3 / flac / wav / ogg / m4a / aac, etc.): the player page has a prominent **Convert format** button with a drawn icon.
+- Tap a video file (mp4 / mkv / mov / webm, etc.): the player page has a **Convert / extract audio** button next to Full screen.
+- Long-press an audio/video file: the menu contains the same Convert entry near the top.
+- Toolbox: the top two entries are **Audio format conversion (FFmpeg)** and **Video conversion / extract audio (FFmpeg)**.
+
+On the conversion page, follow the three steps: 1) choose the output format (audio: MP3 / AAC / M4A / WAV / FLAC / OGG; video: extract MP3/M4A audio or convert to MP4), 2) choose the bitrate (128 / 192 / 256 / 320 kbps; higher means better quality and a larger file), 3) tap **Start converting**. Progress is shown and conversion can be cancelled. Results are saved to `Download/Setter转换` with the correct extension and audio/video icon in the file list; the completion dialog can play the result or open its folder.
+
+### About ncm files
+
+`.ncm` is NetEase Cloud Music's encrypted format. FFmpeg cannot decode ncm directly, so Setter Manager does not pretend to convert or play it. Tapping an ncm file shows a notice explaining this, with options to view file details, share it, or open it with another app. Decrypt the ncm file to mp3/flac first, then tap the decrypted file here and use **Convert format**.
 
 ## Features
 
@@ -37,7 +59,7 @@ Build both with `./build-variants.sh` (set `SETTER_KEYSTORE_PASS` first; the FFm
 - Time Machine: recently modified files grouped by today / yesterday / this week / earlier
 - Space Map: top-level folder sizes as bars with percentages, tap to open
 - Favorites, Clipboard Inbox (save clipboard text as files with history), Holding Box (deletions go here by default, with restore and permanent delete)
-- Toolbox: batch rename, image resize, hash checksums, ZIP compress/extract, Quick Notes text editor, Command Console, LAN Sharing, Activity Log
+- Toolbox: (FFmpeg edition) audio/video conversion at the top, batch rename, image resize, hash checksums, ZIP compress/extract, Quick Notes text editor, Command Console, LAN Sharing, Activity Log
 - App Overview: app list, search, sort, details and APK extraction
 - Appearance: follows system by default, light/dark switchable in Settings; light schemes include Pure White, Mist Blue, Rose Pink, Mint, Lavender, Peach and Cream; dark schemes include Pure Black, Deep Sea Blue, Charcoal, Deep Purple, Forest Green, Wine Red and Midnight; three glass effects
 - Auto-detects resolution, density, smallest width and orientation for responsive layout; portrait drawer sidebar slide animation with drag gestures, animated resident sidebar in tablet landscape
@@ -49,8 +71,11 @@ Requirements: JDK 17 and Android SDK platform android-34 with build-tools 34.0.0
 
 ```bash
 export SETTER_KEYSTORE_PASS="your signing password"
-./build.sh
+./build.sh            # normal edition only
+./build-variants.sh   # both editions (FFmpeg edition needs ffmpeg-bin/arm64-v8a/libffmpeg.so, see ffmpeg-bin/FFMPEG-BUILD.md)
 ```
+
+Outputs: normal `Setter管理器.apk` / `setter-manager.apk` / `setter-manager-v1.4.13.apk`; FFmpeg `Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` / `setter-manager-ffmpeg-v1.4.13.apk`.
 
 The launcher icon is an original colorful liquid-glass droplet design: adaptive icon `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` (foreground `drawable/ic_launcher_foreground.png` over a gradient background), with per-density `mipmap-*/ic_launcher.png` for older systems. Text-only snapshot pushes may omit the binary icons; make sure they exist before building a clone.
 
@@ -169,4 +194,21 @@ Please report issues via [Issues](https://github.com/Yuyu-Eric/SetterManager/iss
 
 ## License
 
-This project is open source under the [MIT License](LICENSE).
+Setter Manager itself is open source under the [MIT License](LICENSE).
+
+The FFmpeg edition bundles third-party components, each under its own real license (full texts in the [`LICENSES/`](LICENSES/README.md) folder, also listed in the app under More - Open Source Licenses):
+
+- FFmpeg 7.1.5: LGPL-2.1-or-later (this build enables no GPL/nonfree components such as x264), source https://ffmpeg.org/download.html
+- LAME 3.100 (MP3 encoding): LGPL-2.0, source https://lame.sourceforge.io
+- libogg 1.3.6 / libvorbis 1.3.7 (OGG encoding): BSD-3-Clause, source https://xiph.org
+- Apache Commons Compress / Commons IO / Commons Lang: Apache License 2.0
+- XZ for Java: BSD Zero Clause (0BSD)
+- Junrar (RAR extraction): UnRar License (extraction only; must not be used to develop RAR compression), source https://github.com/junrar/junrar
+
+The normal edition contains no third-party components.
+
+## Repositories
+
+- Normal edition: https://github.com/Yuyu-Eric/SetterManager
+- FFmpeg edition: https://github.com/Yuyu-Eric/SetterManager-FFmpeg
+- 中文说明: [README.md](README.md)
