@@ -3,7 +3,7 @@
 A dual-pane file manager designed for tablets and phones. On tablets in landscape it uses a sidebar with left/right dual panes; on phones and in portrait it switches to a drawer sidebar with single-pane browsing. Appearance follows the system light/dark mode by default, with multiple light and dark color schemes and three glass effects (No Glass / Soft Glow / Liquid Glass, Soft Glow by default), all with rounded corners.
 
 - Package: `com.settermanager.poli`
-- Version: 1.4.12 (versionCode 22)
+- Version: 1.4.13 (versionCode 23)
 - Requirements: Android 7.0 (API 24) or later, targetSdk 34
 - Tech stack: pure Java programmatic UI, no third-party libraries
 - Language: Simplified Chinese / English / Follow system (default: Simplified Chinese)
@@ -76,6 +76,12 @@ All data stays on the device; the app does not collect or upload user data. LAN 
 - Duplicate detection in File Health Check uses size and file-header sampling; confirm before deleting
 
 ## Changelog
+
+### v1.4.13 (2026-12-14)
+
+- FFmpeg edition: prominent Convert buttons (drawn icon) in audio/video viewers, long-press menu and toolbox top
+- ncm files: honest notice that ncm is NetEase encrypted format and FFmpeg cannot decode it directly; decrypt to mp3/flac first
+- Conversion page: 3 clear steps; done dialog can play the result or open its folder; outputs show correct audio/video icons
 
 ### v1.4.12 (2026-12-14)
 

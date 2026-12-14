@@ -1318,8 +1318,8 @@ public class MainActivity extends Activity {
         if (f.isDirectory()) return "folder";
         String n = f.getName().toLowerCase(Locale.US);
         if (n.matches(".*\\.(jpg|jpeg|png|gif|webp|bmp|svg|heic)$")) return "image";
-        if (n.matches(".*\\.(mp4|mkv|avi|mov|webm|3gp)$")) return "video";
-        if (n.matches(".*\\.(mp3|wav|flac|ogg|m4a|aac)$")) return "audio";
+        if (n.matches(".*\\.(mp4|mkv|avi|mov|webm|3gp|m4v|ts|flv)$")) return "video";
+        if (n.matches(".*\\.(mp3|wav|flac|ogg|m4a|aac|amr|opus|wma|aiff|ape|ncm)$")) return "audio";
         if (ArchiveUtil.isArchive(f)) return "archive";
         if (n.endsWith(".apk")) return "apk";
         if (n.endsWith(".pdf")) return "pdf";
@@ -2266,8 +2266,8 @@ public class MainActivity extends Activity {
         items.add(new MenuItem("star", "加入收藏夹（当前目录）",
             () -> { addBookmark(p.dir.getAbsolutePath()); toast("已加入收藏夹"); }));
         if (isFfmpegEdition()) {
-            items.add(new MenuItem("audio", "音频格式转换（FFmpeg）", () -> showMediaConvert(p, false)));
-            items.add(new MenuItem("video", "视频转换 / 提取音频（FFmpeg）", () -> showMediaConvert(p, true)));
+            items.add(new MenuItem("convert", "音频格式转换（FFmpeg）", () -> showMediaConvert(p, false)));
+            items.add(new MenuItem("convert", "视频转换 / 提取音频（FFmpeg）", () -> showMediaConvert(p, true)));
         }
         items.add(new MenuItem("key", "授权全部文件访问", () -> checkPermission(true)));
         items.add(new MenuItem("info", "关于", () -> showAbout()));
@@ -2283,6 +2283,10 @@ public class MainActivity extends Activity {
             if (f.isDirectory()) navigate(p, f); else openFile(p, f);
         }));
         if (isApkFile(f)) items.add(new MenuItem("apk", "安装", () -> installApk(f)));
+        if (isNcmFile(f)) items.add(new MenuItem("convert", "为什么不能转换 ncm", () -> showNcmNotice(p, f)));
+        else if (isFfmpegEdition() && isConvertibleFile(f))
+            items.add(new MenuItem("convert", isVideoFile(f) ? "转换 / 提取音频" : "转换格式",
+                () -> showMediaConvertFile(p, f, isVideoFile(f))));
         if (ArchiveUtil.isArchive(f)) items.add(new MenuItem("archive", "查看压缩包内容", () -> openFile(p, f)));
         if (!f.isDirectory())
             items.add(new MenuItem("openWith", "用其他应用打开", () -> openWithSystem(f)));
@@ -2579,8 +2583,10 @@ public class MainActivity extends Activity {
     }
     boolean isApkFile(File f) { return "apk".equals(extOf(f)); }
     boolean isZipFile(File f) { return extOf(f).matches("zip|jar"); }
-    boolean isAudioFile(File f) { return extOf(f).matches("mp3|wav|flac|ogg|m4a|aac|amr"); }
-    boolean isVideoFile(File f) { return extOf(f).matches("mp4|mkv|avi|mov|webm|3gp|m4v"); }
+    boolean isAudioFile(File f) { return extOf(f).matches("mp3|wav|flac|ogg|m4a|aac|amr|opus|wma|aiff|ape"); }
+    boolean isVideoFile(File f) { return extOf(f).matches("mp4|mkv|avi|mov|webm|3gp|m4v|ts|flv"); }
+    boolean isNcmFile(File f) { return "ncm".equals(extOf(f)); }
+    boolean isConvertibleFile(File f) { return f != null && f.isFile() && (isAudioFile(f) || isVideoFile(f)); }
     String dirDisplayName(File d) {
         if (d == null) return "";
         if ("/".equals(d.getAbsolutePath())) return "根目录";
@@ -2732,7 +2738,8 @@ public class MainActivity extends Activity {
         if (p != null) setActive(p.index);
         if (f == null || !f.exists()) { toast("文件不存在"); return; }
         logAct("查看 " + f.getAbsolutePath());
-        if (isApkFile(f)) showApkViewer(p, f);
+        if (isNcmFile(f)) showNcmNotice(p, f);
+        else if (isApkFile(f)) showApkViewer(p, f);
         else if (isImageFile(f)) showImage(p, f);
         else if (isVideoFile(f)) showVideoViewer(p, f);
         else if (isAudioFile(f)) showAudioViewer(p, f);
@@ -2877,6 +2884,40 @@ public class MainActivity extends Activity {
             ui.post(() -> { toast(m); refreshBoth(); });
         });
     }
+    // ncm 是网易云音乐加密格式，FFmpeg 无法直接解码，不能假装能转。
+    void showNcmNotice(Pane p, File f) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout headRow = new LinearLayout(this);
+        headRow.setOrientation(LinearLayout.HORIZONTAL);
+        headRow.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Icons.file("audio", dp(64), dark));
+        headRow.addView(iv, new LinearLayout.LayoutParams(dp(72), dp(72)));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(12), 0, 0, 0);
+        TextView name = tv(f.getName(), 16, true, textColor());
+        name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        texts.addView(name);
+        texts.addView(tv(fmtSize(f.length()) + " · " + fmtTime(f.lastModified()), 12, false, subColor()));
+        headRow.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        box.addView(headRow);
+        box.addView(tv("这是网易云音乐的加密格式（ncm），FFmpeg 不能直接解码，所以在这里没法直接转换或播放。先把 ncm 解密成 mp3 / flac，再回到这里点音频文件，下方就有「转换」按钮。", 14, false, textColor()));
+        List<MenuItem> acts = new ArrayList<>();
+        acts.add(new MenuItem("info", "文件详情", () -> showFileDetailViewer(p, f)));
+        acts.add(new MenuItem("share", "分享", () -> shareSelected(p, f)));
+        acts.add(new MenuItem("openWith", "用其他应用打开", () -> openWithSystem(f)));
+        acts.addAll(commonFileActions(p, f));
+        showViewer("ncm 加密音乐", f.getName(), box, acts, null);
+    }
+    // FFmpeg 版转换入口：查看器/长按菜单共用，醒目排在最前面
+    void addConvertAction(List<MenuItem> acts, Pane p, File f) {
+        if (!isFfmpegEdition() || !isConvertibleFile(f)) return;
+        boolean video = isVideoFile(f);
+        acts.add(0, new MenuItem("convert", video ? "转换 / 提取音频" : "转换格式",
+            () -> showMediaConvertFile(p, f, video)));
+    }
     void showFileDetailViewer(Pane p, File f) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -2903,6 +2944,7 @@ public class MainActivity extends Activity {
             {"文件路径", f.getAbsolutePath()},
         }));
         List<MenuItem> acts = new ArrayList<>();
+        addConvertAction(acts, p, f);
         acts.add(new MenuItem("openWith", "用其他应用打开", () -> openWithSystem(f)));
         acts.addAll(commonFileActions(p, f));
         showViewer("文件详情", f.getName(), box, acts, null);
@@ -3120,6 +3162,15 @@ public class MainActivity extends Activity {
         final boolean[] playing = {false};
         Button playBtn = btnIcon("open", "播放", null);
         box.addView(playBtn);
+        if (isFfmpegEdition()) {
+            Button convBtn = btnIcon("convert", "转换格式", v -> showMediaConvertFile(p, f, false));
+            convBtn.setTextSize(16 * fontScale);
+            convBtn.setTextColor(accentText());
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
+            clp.setMargins(dp(8), dp(8), dp(8), dp(4));
+            box.addView(convBtn, clp);
+        }
         try {
             MediaPlayer mp = new MediaPlayer();
             mp.setDataSource(f.getAbsolutePath());
@@ -3157,6 +3208,7 @@ public class MainActivity extends Activity {
         };
         ui.post(ticker[0]);
         List<MenuItem> acts = new ArrayList<>();
+        addConvertAction(acts, p, f);
         acts.add(new MenuItem("openWith", "用其他应用打开", () -> openWithSystem(f)));
         acts.addAll(commonFileActions(p, f));
         showViewer("音频播放", f.getName(), box, acts, () -> {
@@ -3295,6 +3347,12 @@ public class MainActivity extends Activity {
         final Button rowFsBtn = btnIcon("fullscreen", "全屏", null);
         row.addView(rowFsBtn, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, dp(50)));
+        if (isFfmpegEdition()) {
+            Button convBtn = btnIcon("convert", "转换 / 提取音频", v -> showMediaConvertFile(p, f, true));
+            convBtn.setTextColor(accentText());
+            row.addView(convBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(50)));
+        }
         TextView hint = tv("双击左右快退/快进，上下滑调节亮度/音量", 11, false, subColor());
         hint.setPadding(dp(8), 0, dp(4), 0);
         row.addView(hint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -3689,6 +3747,7 @@ public class MainActivity extends Activity {
         stage.setOnTouchListener(touch);
 
         List<MenuItem> acts = new ArrayList<>();
+        addConvertAction(acts, p, f);
         acts.add(new MenuItem("openWith", "用其他应用打开", () -> openWithSystem(f)));
         acts.addAll(commonFileActions(p, f));
         Dialog dialog = showViewer("视频播放", f.getName() + " · " + fmtSize(f.length()), box, acts,
@@ -4830,6 +4889,10 @@ public class MainActivity extends Activity {
     void showToolbox() {
         Pane p = ap();
         List<MenuItem> items = new ArrayList<>();
+        if (isFfmpegEdition()) {
+            items.add(new MenuItem("convert", "音频格式转换（FFmpeg）", () -> showMediaConvert(p, false)));
+            items.add(new MenuItem("convert", "视频转换 / 提取音频（FFmpeg）", () -> showMediaConvert(p, true)));
+        }
         items.add(new MenuItem("health", "文件体检（当前栏）", () -> showHealthCheck()));
         items.add(new MenuItem("map", "空间地图", () -> showSpaceMap()));
         items.add(new MenuItem("clock", "时光机", () -> showTimeline()));
@@ -4858,9 +4921,19 @@ public class MainActivity extends Activity {
         File src = null;
         for (File f : sel) if (f.isFile() && (videoMode ? isVideoFile(f) : isAudioFile(f))) { src = f; break; }
         if (src == null) {
-            toast(videoMode ? "先长按选中一个视频文件" : "先长按选中一个音频文件");
+            // 没选中时给清楚指引，不再让人找不到入口
+            dlg().setTitle(videoMode ? "视频转换 / 提取音频" : "音频格式转换")
+                .setMessage(videoMode
+                    ? "先点开一个视频文件，播放页里就有「转换 / 提取音频」按钮；也可以长按视频文件，在菜单里点「转换 / 提取音频」。"
+                    : "先点开一个音频文件（mp3 / flac / wav 等），播放页里就有「转换格式」按钮；也可以长按音频文件，在菜单里点「转换格式」。ncm 是加密格式，不能直接转换。")
+                .setPositiveButton("知道了", null).show();
             return;
         }
+        showMediaConvertFile(p, src, videoMode);
+    }
+    void showMediaConvertFile(Pane p, File src, boolean videoMode) {
+        if (src == null || !src.isFile()) { toast("文件不存在"); return; }
+        if (isNcmFile(src)) { showNcmNotice(p, src); return; }
         final File input = src;
         String[] formats = videoMode
             ? new String[]{"提取音频 MP3", "提取音频 M4A", "视频转 MP4"}
@@ -4877,8 +4950,8 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(8), dp(16), dp(8));
-        box.addView(tv("源文件：" + input.getName() + "（" + fmtSize(input.length()) + "）", 13, false, textColor()));
-        box.addView(tv("输出到 Download/Setter转换", 12, false, subColor()));
+        box.addView(tv("源文件：" + input.getName() + "（" + fmtSize(input.length()) + "）", 14, true, textColor()));
+        box.addView(tv("1. 选要转换成的格式", 13, true, accentText()));
         LinearLayout fmtRow = new LinearLayout(this);
         fmtRow.setOrientation(LinearLayout.VERTICAL);
         List<Button> fmtBtns = new ArrayList<>();
@@ -4901,12 +4974,14 @@ public class MainActivity extends Activity {
             fmtRow.addView(row);
         }
         box.addView(fmtRow);
+        box.addView(tv("2. 选码率（越大音质越好、文件越大）", 13, true, accentText()));
         Button brBtn = btn("码率：" + bitrates[brSel[0]] + " kbps（点我切换）", null);
         brBtn.setOnClickListener(v -> {
             brSel[0] = (brSel[0] + 1) % bitrates.length;
             brBtn.setText(tr("码率：") + bitrates[brSel[0]] + " kbps" + tr("（点我切换）"));
         });
         box.addView(brBtn);
+        box.addView(tv("3. 点下方「开始转换」，成品保存到 Download/Setter转换", 13, true, accentText()));
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         bar.setProgress(0);
@@ -4994,8 +5069,17 @@ public class MainActivity extends Activity {
                         status.setText(tr(r));
                         bar.setProgress(r.startsWith("转换完成") ? 100 : 0);
                         start.setText(tr("开始转换"));
-                        toast(r.startsWith("转换完成") ? "转换完成，已保存到 Download/Setter转换" : "转换失败，看状态说明");
                         refreshBoth();
+                        if (r.startsWith("转换完成")) {
+                            File done = out;
+                            dlg().setTitle("转换完成")
+                                .setMessage(done.getName() + "（" + fmtSize(done.length()) + "）\n已保存到 Download/Setter转换")
+                                .setPositiveButton("播放", (d2, w2) -> openFile(p, done))
+                                .setNeutralButton("打开所在文件夹", (d2, w2) -> navigate(ap(), done.getParentFile()))
+                                .setNegativeButton("关闭", null).show();
+                        } else {
+                            toast("转换失败，看状态说明");
+                        }
                     });
                 });
             });
@@ -5720,10 +5804,10 @@ public class MainActivity extends Activity {
         Configuration c = getResources().getConfiguration();
         String glass = glassMode == 0 ? "无玻璃" : glassMode == 1 ? "柔光" : "液态玻璃";
         String msg = (isFfmpegEdition() ? "Setter管理器 FFmpeg版\n" : "Setter管理器\n")
-            + "版本 1.4.12（versionCode 22）\n"
+            + "版本 1.4.13（versionCode 23）\n"
             + "包名 " + getPackageName() + "\n\n"
             + (isFfmpegEdition()
-                ? "本版本内置 FFmpeg 7.1.5（LGPL-2.1-or-later，未启用 GPL/nonfree 组件）、LAME（LGPL-2.0）与 libogg/libvorbis（BSD-3-Clause）进行音频/视频格式转换，工具箱中可用。FFmpeg 源码：https://ffmpeg.org/download.html ，LAME 源码：https://lame.sourceforge.io 。\n\n"
+                ? "本版本内置 FFmpeg 7.1.5（LGPL-2.1-or-later，未启用 GPL/nonfree 组件）、LAME（LGPL-2.0）与 libogg/libvorbis（BSD-3-Clause）进行音频/视频格式转换：点开音频/视频文件即可转换，长按菜单与工具箱也有入口。FFmpeg 源码：https://ffmpeg.org/download.html ，LAME 源码：https://lame.sourceforge.io 。\n\n"
                 : "")
             + "一款为平板与手机设计的双栏文件管理器，支持左右双栏独立浏览与文件互传操作。\n\n"
             + "功能概览\n"
@@ -5768,7 +5852,11 @@ public class MainActivity extends Activity {
             .setPositiveButton("关闭", null).show();
     }
     void showChangelog() {
-        String msg = "v1.4.12（2026-12-14）\n"
+        String msg = "v1.4.13（2026-12-14）\n"
+            + "· FFmpeg 版转换入口更醒目：点开音频/视频文件，播放页就有带图标的「转换格式 / 转换 / 提取音频」按钮；长按菜单与工具箱顶部同样有转换入口，不用再到处找\n"
+            + "· ncm 文件如实提示：ncm 是网易云音乐加密格式，FFmpeg 不能直接解码，点开会说明需先解密为 mp3/flac 才能转换，并可查看详情、分享或用其他应用打开，不再假装能转\n"
+            + "· 转换页三步说明（选格式、选码率、开始转换）；转换完成弹窗可直接播放或打开所在文件夹；转换成品在列表显示正确音频/视频图标\n\n"
+            + "v1.4.12（2026-12-14）\n"
             + "· 紧急修复 FFmpeg 版打开即停止运行：双装包名下启动 Activity 与 Provider 改为完整类名\n"
             + "· 移除无用授权模块：不再弹授权，受限目录改用全部文件权限、SAF 单独授权与 Root 只读浏览\n"
             + "· 启动防崩：可选功能初始化失败时自动降级，不影响文件浏览\n\n"

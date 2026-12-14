@@ -3,7 +3,7 @@
 一款为平板与手机设计的双栏文件管理器。平板横屏采用侧边栏加左右双栏布局；手机与竖屏自动切换为抽屉侧栏与单栏浏览。界面默认跟随系统浅色 / 深色外观，浅色与深色均提供多套主题配色，并支持玻璃效果三档（无玻璃 / 柔光 / 液态玻璃，默认柔光），整体采用圆角设计。
 
 - 包名：`com.settermanager.poli`
-- 版本：1.4.12（versionCode 22）
+- 版本：1.4.13（versionCode 23）
 - 系统要求：Android 7.0（API 24）及以上，targetSdk 34
 - 技术栈：纯 Java 程序化 UI，无第三方库
 
@@ -22,7 +22,7 @@ Setter管理器为独立开发的文件管理工具。
 | 版本 | 包名 | 应用名 | 说明 |
 | --- | --- | --- | --- |
 | 普通版 | `com.settermanager.poli` | Setter管理器 | 200 KB 以内，无 FFmpeg，仓库 https://github.com/Yuyu-Eric/SetterManager |
-| FFmpeg版 | `com.settermanager.poli_ffmpeg` | Setter管理器 FFmpeg版 | 内置 FFmpeg arm64，工具箱含音频/视频格式转换，仓库 https://github.com/Yuyu-Eric/SetterManager-FFmpeg |
+| FFmpeg版 | `com.settermanager.poli_ffmpeg` | Setter管理器 FFmpeg版 | 内置 FFmpeg arm64，点开音频/视频文件即可转换，长按菜单与工具箱也有入口，仓库 https://github.com/Yuyu-Eric/SetterManager-FFmpeg |
 
 构建两版：`./build-variants.sh`（需先设置 `SETTER_KEYSTORE_PASS`，FFmpeg 版另需 `ffmpeg-bin/arm64-v8a/libffmpeg.so`）。
 
@@ -84,6 +84,12 @@ export SETTER_KEYSTORE_PASS="你的签名口令"
 - 文件体检的重复判断按大小与文件头抽样，删除前请确认
 
 ## 更新日志
+
+### v1.4.13（2026-12-14）
+
+- FFmpeg 版转换入口更醒目：点开音频/视频文件，播放页就有带自绘图标的「转换格式 / 转换 / 提取音频」按钮；长按菜单与工具箱顶部同样有转换入口
+- ncm 文件如实提示：ncm 是网易云音乐加密格式，FFmpeg 不能直接解码，点开会说明需先解密为 mp3/flac 才能转换，并可查看详情、分享或用其他应用打开
+- 转换页三步说明（选格式、选码率、开始转换）；转换完成弹窗可直接播放或打开所在文件夹；转换成品在列表显示正确音频/视频图标
 
 ### v1.4.12（2026-12-14）
 

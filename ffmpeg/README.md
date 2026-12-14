@@ -2,20 +2,20 @@
 
 - 包名：`com.settermanager.poli_ffmpeg`（普通版包名加 `_ffmpeg`，可与普通版双装）
 - 应用名：Setter管理器 FFmpeg版
-- 版本：1.4.12（versionCode 22）
+- 版本：1.4.13（versionCode 23）
 - 体积：含 FFmpeg arm64 二进制，明显大于普通版（见发布页实际大小）
 - 适用：需要音频/视频格式转换的用户，仅 arm64 设备
 - 本版仓库：https://github.com/Yuyu-Eric/SetterManager-FFmpeg
 - 普通版仓库：https://github.com/Yuyu-Eric/SetterManager（200 KB 以内，无 FFmpeg）
 
-## 功能（工具箱）
+## 功能（转换入口）
 
 - 音频格式转换：MP3 / AAC / M4A / WAV / FLAC / OGG 互转，可选码率（128/192/256/320 kbps），带进度与取消
 - 视频转换 / 提取音频：提取 MP3/M4A 音频，或视频转 MP4
 - 输出目录：`Download/Setter转换`
 - 压缩包全格式：7Z / XZ / BZ2 / TAR.XZ / TAR.BZ2 / RAR（RAR4 及密码包，Junrar 解压）查看与解压，压缩为 7Z / TAR.GZ；密码包弹窗输入密码；RAR5 等解不了时弹窗提示暂不支持。普通版仅 ZIP / TAR / TAR.GZ / GZ
 
-长按选中音频或视频文件后，到工具箱点对应转换入口。
+点开音频文件，播放页点「转换格式」；点开视频文件点「转换 / 提取音频」；长按菜单与工具箱顶部也有转换入口。转换页依次选格式、选码率、点「开始转换」，完成弹窗可播放或打开所在文件夹。ncm 是网易云音乐加密格式，FFmpeg 不能直接解码，需先解密为 mp3/flac 才能转换，点开 ncm 会弹窗说明。
 
 ## FFmpeg 二进制与执行方式
 
@@ -39,4 +39,4 @@ export SETTER_KEYSTORE_PASS="你的签名口令"
 ./build-variants.sh
 ```
 
-产物：`Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` / `setter-manager-ffmpeg-v1.4.12.apk`。
+产物：`Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` / `setter-manager-ffmpeg-v1.4.13.apk`。

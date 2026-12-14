@@ -264,6 +264,11 @@ final class Icons {
                 line(3.5f, 12, 20.5f, 12);
                 arc(8, 3.5f, 16, 20.5f, 90, 180);
                 arc(8, 3.5f, 16, 20.5f, 270, 180);
+            } else if ("convert".equals(n)) {
+                arc(5, 4.5f, 19, 18.5f, -30, 150);
+                poly(false, false, 16.2f, 3.8f, 19.2f, 7.2f, 15.2f, 8.2f);
+                arc(5, 5.5f, 19, 19.5f, 150, 150);
+                poly(false, false, 7.8f, 20.2f, 4.8f, 16.8f, 8.8f, 15.8f);
             } else if ("ratio".equals(n) || "swap".equals(n)) {
                 poly(false, false, 4, 8, 17, 8);
                 poly(false, false, 14.5f, 5, 17.5f, 8, 14.5f, 11);
