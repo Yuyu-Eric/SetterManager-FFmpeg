@@ -141,7 +141,6 @@ public class MainActivity extends Activity {
     boolean showHidden = false;
     float splitRatio = 0.5f; // 左栏占比
     boolean splitLocked = false; // 分栏锁定防误触（长按分隔条5秒锁/3秒解）
-    FogView[] fogViews = new FogView[2];
     AlertDialog settingsDlg; int settingsScrollY = 0; ScrollView settingsSv;
     SharedPreferences prefs;
     final Handler ui = new Handler(Looper.getMainLooper());
@@ -202,18 +201,19 @@ public class MainActivity extends Activity {
             }
         }
     }
-    // 上下雾化条：内容滚到边缘雾化消失
+    // 侧栏底部雾化：只在左边设置/深色按钮上方，侧栏列表滚到这里
+    // 渐渐雾化消失、融进底部按钮区，不在双栏上加雾化。
     class FogView extends View {
-        final boolean topFog;
-        FogView(boolean top) { super(MainActivity.this); topFog = top; setClickable(false); setFocusable(false); }
+        FogView() { super(MainActivity.this); setClickable(false); setFocusable(false); }
         @Override protected void onDraw(Canvas c) {
-            int base = isPureWhite() ? Color.WHITE : isPureBlack() ? Color.BLACK
-                : dark ? Color.rgb(12,18,36) : Color.rgb(240,246,252);
-            int a = bgMode == 1 ? 150 : 235;
+            // 底色对齐侧栏玻璃底部颜色，雾化下沿和设置/深色区无缝衔接
+            int base = dark ? Color.rgb(18,26,42)
+                : isPureWhite() ? Color.rgb(226,238,252)
+                : blend(Color.WHITE, tintBase(), 0.45f);
             Paint fp = new Paint();
             fp.setShader(new LinearGradient(0, 0, 0, getHeight(),
-                topFog ? withAlpha(base, a) : withAlpha(base, 0),
-                topFog ? withAlpha(base, 0) : withAlpha(base, a), Shader.TileMode.CLAMP));
+                new int[]{withAlpha(base, 0), withAlpha(base, 110), withAlpha(base, 242)},
+                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, getWidth(), getHeight(), fp);
         }
     }
@@ -700,15 +700,14 @@ public class MainActivity extends Activity {
                 clip.addRoundRect(rect, r, r, Path.Direction.CW);
             }
             int acc = accent(), tint = tintBase();
+            paint.setAlpha(255); paint.setStyle(Paint.Style.FILL);
             c.save();
             c.clipPath(clip);
             if (sheet) {
                 // 弹窗必须有不透明底：不然底下文件列表文字透上来重叠看不清。
                 // 先铺不透明雾化底色，玻璃高光再叠在上面。
                 paint.setShader(null);
-                paint.setColor(dark ? Color.rgb(16,22,36)
-                    : isPureWhite() ? Color.WHITE
-                    : blend(Color.WHITE, tint, 0.35f));
+                paint.setColor(sheetColor());
                 c.drawRect(rect, paint);
             }
             if (glassMode == 0) {
@@ -826,9 +825,11 @@ public class MainActivity extends Activity {
         }
         @Override public void setAlpha(int a) { paint.setAlpha(a); }
         @Override public void setColorFilter(ColorFilter f) { paint.setColorFilter(f); }
-        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        @Override public int getOpacity() { return sheet ? PixelFormat.OPAQUE : PixelFormat.TRANSLUCENT; }
     }
 
+    // 所有弹窗统一不透明底色（设置/详情/菜单/查看页都走这里）
+    int sheetColor() { return dark ? Color.rgb(16,22,36) : isPureWhite() ? Color.WHITE : blend(Color.WHITE, tintBase(), 0.35f); }
     GlassDrawable glassBg(int radiusDp, boolean strong) {
         return new GlassDrawable(radiusDp, strong, false);
     }
@@ -1154,8 +1155,9 @@ public class MainActivity extends Activity {
         b.setIncludeFontPadding(false);
         b.setTextSize(15 * fontScale); b.setTextColor(textColor());
         b.setAllCaps(false); b.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        // 所有按钮都套透明玻璃边框（安卓原生描边按钮的样子），不再无边框
-        b.setBackground(glassBtnBg(24));
+        // 侧栏所有框统一圆角胶囊：圆角=高度一半（52/2=26dp），含文件访问权限框
+        b.setBackground(glassBtnBg(26));
+        glassElevation(b, 26, 0);
         b.setPadding(dp(16), dp(6), dp(16), dp(6));
         b.setMinHeight(dp(52)); b.setMinimumHeight(dp(52));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -1195,7 +1197,8 @@ public class MainActivity extends Activity {
         Button searchPill = btnIcon("search", "搜索文件", v -> showSearch(ap()));
         searchPill.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         searchPill.setTextColor(subColor());
-        searchPill.setBackground(glassBg(24, true));
+        searchPill.setBackground(glassBg(26, true));
+        glassElevation(searchPill, 26, 0);
         searchPill.setPadding(dp(16), dp(4), dp(16), dp(4));
         LinearLayout.LayoutParams splp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
@@ -1246,19 +1249,40 @@ public class MainActivity extends Activity {
         box.addView(sideBtn("ratio", "分栏比例", v -> showRatio()));
         box.addView(sideBtn("info", "关于", v -> showAbout()));
         box.addView(sideBtn("changelog", "更新日志", v -> showChangelog()));
+        box.setPadding(0, 0, 0, dp(64)); // 末尾留空，最后一项能滚出雾化区
         sv.addView(box);
-        side.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        // 雾化只加在侧栏列表底部、设置/深色按钮正上方：列表滚到这里渐隐
+        FrameLayout svWrap = new FrameLayout(this);
+        svWrap.addView(sv, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        FogView sideFog = new FogView();
+        FrameLayout.LayoutParams fogLp = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(64));
+        fogLp.gravity = Gravity.BOTTOM;
+        svWrap.addView(sideFog, fogLp);
+        side.addView(svWrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         // 底部：左侧长条设置，右侧短胶囊深浅色（仿简洁侧边导航的样子）
+        // 两个都是全胶囊圆框：圆角=高度一半（52/2=26dp），不是方框
         LinearLayout foot = new LinearLayout(this);
         foot.setOrientation(LinearLayout.HORIZONTAL);
         foot.setGravity(Gravity.CENTER_VERTICAL);
         Button setBtn = btnIcon("settings", "设置", v -> showSettings());
         setBtn.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        foot.addView(setBtn, new LinearLayout.LayoutParams(0, dp(52), 1.6f));
+        setBtn.setBackground(glassBtnBg(26));
+        setBtn.setPadding(dp(18), dp(4), dp(16), dp(4));
+        glassElevation(setBtn, 26, 0);
+        LinearLayout.LayoutParams setLp = new LinearLayout.LayoutParams(0, dp(52), 1.6f);
+        setLp.setMargins(dp(8), dp(3), dp(4), dp(3));
+        foot.addView(setBtn, setLp);
         Button themeBtn = btnIcon(dark ? "sun" : "moon", dark ? "浅色" : "深色", v -> {
             themeMode = dark ? 1 : 2; dark = themeMode == 2; savePrefs(); rebuildUi();
         });
-        foot.addView(themeBtn, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        themeBtn.setBackground(glassBtnBg(26));
+        themeBtn.setPadding(dp(16), dp(4), dp(16), dp(4));
+        glassElevation(themeBtn, 26, 0);
+        LinearLayout.LayoutParams themeLp = new LinearLayout.LayoutParams(0, dp(52), 1f);
+        themeLp.setMargins(dp(4), dp(3), dp(8), dp(3));
+        foot.addView(themeBtn, themeLp);
         side.addView(foot);
         updateStorageView();
         return side;
@@ -1356,19 +1380,8 @@ public class MainActivity extends Activity {
         splitBox.addView(panes[1].container, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f - splitRatio));
         LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         splitLp.setMargins(0, dp(8), 0, 0);
-        // 雾化渐变遮罩：内容滚到上下边缘时从浅到深雾化消失，不硬切
-        FrameLayout splitWrap = new FrameLayout(this);
-        splitWrap.addView(splitBox, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        for (int fi = 0; fi < 2; fi++) {
-            FogView fog = new FogView(fi == 0);
-            fogViews[fi] = fog;
-            FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
-            flp.gravity = fi == 0 ? Gravity.TOP : Gravity.BOTTOM;
-            splitWrap.addView(fog, flp);
-        }
-        rightBox.addView(splitWrap, splitLp);
+        // 双栏不加雾化：雾化只在左边侧栏设置/深色上方（见 buildSidebar）
+        rightBox.addView(splitBox, splitLp);
 
         // 选中后才浮现的底部操作条（不选中不占高度）
         actionBar = new LinearLayout(this);
@@ -2054,7 +2067,7 @@ public class MainActivity extends Activity {
         try { w.setElevation(0f); } catch (Exception ignored) {}
         // 装饰层按顶部圆角裁剪，背景/内容都不许方形超出圆角成大黑边
         View decor = w.getDecorView();
-        decor.setBackgroundColor(Color.TRANSPARENT);
+        decor.setBackground(sheetBg()); // 内容层本身不透明，不只靠窗口背景
         noShadow(decor);
         decor.setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View view, Outline outline) {
@@ -2063,7 +2076,17 @@ public class MainActivity extends Activity {
         });
         decor.setClipToOutline(true);
         attachImeSync(dialog);
-        dialog.setOnShowListener(d -> polishTree(w.getDecorView()));
+        dialog.setOnShowListener(d -> { opaqueSheet(dialog); polishTree(w.getDecorView()); });
+    }
+    // show() 时系统可能按主题覆盖窗口背景，所以显示后再刷一遍：
+    // 窗口、装饰层、内容层三层都铺不透明 sheetBg，文字绝不和底下重叠。
+    void opaqueSheet(Dialog dialog) {
+        Window w = dialog.getWindow(); if (w == null) return;
+        w.setBackgroundDrawable(sheetBg());
+        View decor = w.getDecorView();
+        decor.setBackground(sheetBg());
+        View content = decor.findViewById(android.R.id.content);
+        if (content != null) content.setBackground(sheetBg());
     }
     // 贴底面板与输入法同步：键盘弹起面板平滑上移贴键盘顶部，
     // 键盘收起平滑落回底部。API 30+ 用 WindowInsetsAnimation 逐帧跟随
@@ -2173,7 +2196,7 @@ public class MainActivity extends Activity {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(Color.TRANSPARENT);
+        panel.setBackground(sheetBg());
         panel.setPadding(dp(14), dp(10), dp(14), dp(18));
         View handle = new View(this);
         handle.setBackground(roundedBg(4, subColor(), 0));
@@ -3185,7 +3208,7 @@ public class MainActivity extends Activity {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(Color.TRANSPARENT);
+        panel.setBackground(sheetBg());
         panel.setPadding(dp(16), dp(10), dp(16), dp(18));
         View handle = new View(this);
         handle.setBackground(roundedBg(4, subColor(), 0));
@@ -4683,6 +4706,7 @@ public class MainActivity extends Activity {
         box.addView(scope);
         box.addView(tv("文件类型", 14, true, textColor()));
         Spinner typeSp = new Spinner(this);
+        typeSp.setPopupBackgroundDrawable(sheetBg()); // 下拉列表也走不透明底
         String[] types = {"全部","文件夹","图片","视频","音频","文档","压缩包","APK"};
         typeSp.setAdapter(textAdapter(types));
         typeSp.setBackground(glassBg(18, false));
@@ -5546,6 +5570,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("关闭", (d, w) -> { if (proc[0] != null) proc[0].destroy(); })
             .create();
         dlgRef.setOnShowListener(d -> {
+            opaqueSheet(dlgRef); polishTree(dlgRef.getWindow().getDecorView());
             Button start = dlgRef.getButton(AlertDialog.BUTTON_POSITIVE);
             start.setOnClickListener(v -> {
                 if (proc[0] != null) { proc[0].destroy(); proc[0] = null; start.setText(tr("开始转换")); return; }
@@ -6090,6 +6115,7 @@ public class MainActivity extends Activity {
     }
     void showSettings() {
         ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(sheetColor()); // 设置弹窗不透明底
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(10), dp(18), dp(10));
@@ -6322,12 +6348,7 @@ public class MainActivity extends Activity {
             sortRow.addView(btn(sortNames[i], v -> { sortMode = m; savePrefs(); refreshBoth(); toast("排序：" + sortNames[m]); }));
         }
         box.addView(sortRow);
-        box.addView(tv("\n文件访问权限", 16, true, textColor()));
-        box.addView(btnIcon("key", hasStoragePermission() ? "全部文件访问：已授权" : "授予全部文件访问权限",
-            v -> checkPermission(true)));
-        box.addView(btnIcon("folder", "授权并浏览 Android/data", v -> openRestrictedEntry("data")));
-        box.addView(btnIcon("folder", "授权并浏览 Android/obb", v -> openRestrictedEntry("obb")));
-        box.addView(btnIcon("lock", "Root 只读浏览", v -> openRootBrowser()));
+        // 设置里不再放文件访问权限四个按钮（侧栏权限框入口保留）
         box.addView(tv("\n反馈", 16, true, textColor()));
         box.addView(btnIcon("share", "反馈给开发者", v -> showFeedback()));
         sv.addView(box);
@@ -6534,7 +6555,13 @@ public class MainActivity extends Activity {
             .setPositiveButton("关闭", null).show();
     }
     void showChangelog() {
-        String msg = "v1.5.6（2026-12-15）\n"
+        String msg = "v1.6.0（2026-12-15）\n"
+            + "· 左边文件访问权限框和侧栏所有框统一圆角胶囊。\n"
+            + "· 所有弹窗包括设置都加不透明背景，窗口/装饰层/内容层三层铺底，文字不再和底下重叠。\n"
+            + "· 设置里文件访问权限一栏四个按钮删掉了。\n"
+            + "· 雾化位置改对了：不在双栏上，在左边侧栏底部、设置和深色按钮上方，侧栏列表滚到那里渐渐雾化消失。\n"
+            + "· 设置和深色改成圆框胶囊了，圆角是高度的一半，不再是方框。\n\n"
+            + "v1.5.6（2026-12-15）\n"
             + "· 黄色折射删掉了，文件夹到边缘、玻璃拖动都不再泛黄。\n"
             + "· 顶部双栏按钮栏外面那个大长方形框改成圆角了，和侧栏、底栏一样的圆角。\n"
             + "· 所有弹窗加了不透明雾化背景，点开文件/按钮不再透明、文字不再和底下重叠。\n\n"
