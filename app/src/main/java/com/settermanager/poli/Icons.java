@@ -162,7 +162,7 @@ final class Icons {
             else if ("close".equals(n)) { k = 1.18f; }
             else if ("chevronLeft".equals(n)) { dx = 0.5f; k = 1.05f; }
             else if ("chevronRight".equals(n)) { dx = -0.5f; k = 1.05f; }
-            else if ("refresh".equals(n)) { dx = -0.25f; dy = 0.25f; k = 1.05f; }
+            else if ("refresh".equals(n)) { k = 1.02f; }
             else if ("edit".equals(n)) { dx = -0.25f; dy = 0.25f; }
             else if ("sort".equals(n)) { dx = -0.5f; }
             else if ("audio".equals(n)) { dx = 0.9f; dy = -0.45f; }
@@ -361,8 +361,10 @@ final class Icons {
                 poly(false, false, 6.5f, 9.5f, 6.5f, 20, 17.5f, 20, 17.5f, 9.5f);
                 poly(false, false, 10, 20, 10, 14.5f, 14, 14.5f, 14, 20);
             } else if ("refresh".equals(n)) {
-                arc(5, 5, 19, 19, -40, 290);
-                poly(false, false, 19.8f, 4.2f, 19.4f, 9.4f, 14.6f, 8.4f);
+                // 圆弧开口在右上，箭头尖正好落在弧的端点上，不再错位走样
+                arc(5.2f, 5.2f, 18.8f, 18.8f, -55, 295);
+                poly(false, false, 15.9f, 6.4f, 16.1f, 3.1f);
+                poly(false, false, 15.9f, 6.4f, 19.2f, 6.2f);
             } else if ("edit".equals(n)) {
                 poly(false, false, 5, 19, 6.2f, 14.8f, 16.5f, 4.5f, 19.5f, 7.5f, 9.2f, 17.8f, 5, 19);
                 line(14.5f, 6.5f, 17.5f, 9.5f);

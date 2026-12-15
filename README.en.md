@@ -3,7 +3,7 @@
 A dual-pane file manager designed for tablets and phones. On tablets in landscape it uses a sidebar with left/right dual panes; on phones and in portrait it switches to a drawer sidebar with single-pane browsing. Appearance follows the system light/dark mode by default, with multiple light and dark color schemes and three glass effects (No Glass / Soft Glow / Liquid Glass, Soft Glow by default), all with rounded corners.
 
 - Package: `com.settermanager.poli`
-- Version: 1.5.4 (versionCode 28)
+- Version: 1.5.5 (versionCode 29)
 - Requirements: Android 7.0 (API 24) or later, targetSdk 34
 - Tech stack: pure Java programmatic UI, no third-party libraries
 - Language: Simplified Chinese / English / Follow system (default: Simplified Chinese)
@@ -76,7 +76,7 @@ export SETTER_KEYSTORE_PASS="your signing password"
 ./build-variants.sh   # both editions (FFmpeg edition needs ffmpeg-bin/arm64-v8a/libffmpeg.so, see ffmpeg-bin/FFMPEG-BUILD.md)
 ```
 
-Outputs: normal `Setter管理器.apk` / `setter-manager.apk` / `setter-manager-v1.5.4.apk`; FFmpeg `Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` / `setter-manager-ffmpeg-v1.5.4.apk`.
+Outputs: normal `Setter管理器.apk` / `setter-manager.apk` / `setter-manager-v1.5.5.apk`; FFmpeg `Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` / `setter-manager-ffmpeg-v1.5.5.apk`.
 
 The launcher icon is an original colorful liquid-glass droplet design: adaptive icon `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` (foreground `drawable/ic_launcher_foreground.png` over a gradient background), with per-density `mipmap-*/ic_launcher.png` for older systems. Text-only snapshot pushes may omit the binary icons; make sure they exist before building a clone.
 
@@ -102,6 +102,16 @@ All data stays on the device; the app does not collect or upload user data. LAN 
 - Duplicate detection in File Health Check uses size and file-header sampling; confirm before deleting
 
 ## Changelog
+
+### v1.5.5 (2026-12-15)
+
+- Liquid Glass buttons can be long-pressed and dragged sideways: they stretch with your finger, the highlight follows, and they spring back on release. No frame.
+- Yellow edge refraction: folders scrolling to the top/bottom edge and glass dragged near an edge glow yellow, stronger the closer they get.
+- Removed the square black shadow outside rounded corners (buttons/dialogs); content is clipped to the rounded corners.
+- Long-press the centre divider for 5 seconds to lock the split against accidental drags; long-press 3 seconds to unlock, with a small lock indicator.
+- Panel frames are back as liquid-glass refraction edges (white/cyan/violet-blue), not grey; Liquid Glass is clearly visible in light mode.
+- Comfortable layout proportions restored, all buttons get a transparent glass outline; settings single-choice is mutually exclusive.
+- Fixed the refresh icon (arrowhead now meets the arc); tapping it spins once.
 
 ### v1.5.4 (2026-12-15)
 
