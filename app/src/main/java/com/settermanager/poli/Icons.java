@@ -162,7 +162,7 @@ final class Icons {
             else if ("close".equals(n)) { k = 1.18f; }
             else if ("chevronLeft".equals(n)) { dx = 0.5f; k = 1.05f; }
             else if ("chevronRight".equals(n)) { dx = -0.5f; k = 1.05f; }
-            else if ("refresh".equals(n)) { k = 1.02f; }
+            else if ("refresh".equals(n)) { dx = -0.25f; dy = 0.25f; k = 1.05f; }
             else if ("edit".equals(n)) { dx = -0.25f; dy = 0.25f; }
             else if ("sort".equals(n)) { dx = -0.5f; }
             else if ("audio".equals(n)) { dx = 0.9f; dy = -0.45f; }
@@ -184,57 +184,29 @@ final class Icons {
         private void glyph() {
             String n = name;
             if ("folder".equals(n) || "folderOpen".equals(n)) {
-                // 最早一代那种立体文件夹：后盖深黄带标签页，中间露出白纸，
-                // 前盖亮黄渐变+顶部高光+底部软阴影，一眼立体。
-                Paint fp = new Paint(Paint.ANTI_ALIAS_FLAG);
-                // 底部软阴影
-                fp.setColor(Color.argb(55, 120, 80, 0));
-                cv.drawOval(new RectF(x(3f), y(19.2f), x(21.5f), y(21.6f)), fp);
-                // 后盖 + 标签页
-                fp.setShader(new android.graphics.LinearGradient(x(2f), y(4f), x(2f), y(20f),
-                    Color.rgb(238, 183, 74), Color.rgb(205, 142, 38),
-                    android.graphics.Shader.TileMode.CLAMP));
-                Path back = new Path();
-                back.moveTo(x(2.5f), y(20f));
-                back.lineTo(x(2.5f), y(6.2f));
-                back.quadTo(x(2.5f), y(4.6f), x(4.1f), y(4.6f));
-                back.lineTo(x(9.2f), y(4.6f));
-                back.lineTo(x(11.6f), y(7.6f));
-                back.lineTo(x(20f), y(7.6f));
-                back.quadTo(x(21.6f), y(7.6f), x(21.6f), y(9.2f));
-                back.lineTo(x(21.6f), y(20f));
-                back.close();
-                cv.drawPath(back, fp);
-                // 中间白纸
-                fp.setShader(null); fp.setColor(Color.rgb(255, 252, 240));
-                Path paper = new Path();
-                paper.moveTo(x(4.6f), y(18.6f));
-                paper.lineTo(x(5.6f), y(9.4f));
-                paper.lineTo(x(20.4f), y(9.4f));
-                paper.lineTo(x(20.4f), y(18.6f));
-                paper.close();
-                cv.drawPath(paper, fp);
-                // 前盖渐变
-                fp.setShader(new android.graphics.LinearGradient(x(2f), y(10f), x(2f), y(20.5f),
-                    Color.rgb(255, 214, 110), Color.rgb(242, 176, 62),
-                    android.graphics.Shader.TileMode.CLAMP));
-                Path front = new Path();
-                front.moveTo(x(2.5f), y(20f));
-                front.lineTo(x(4.4f), y(11.2f));
-                front.quadTo(x(4.6f), y(10.4f), x(5.4f), y(10.4f));
-                front.lineTo(x(21.6f), y(10.4f));
-                front.lineTo(x(21.6f), y(20f));
-                front.quadTo(x(21.6f), y(20.8f), x(20.8f), y(20.8f));
-                front.lineTo(x(3.3f), y(20.8f));
-                front.quadTo(x(2.5f), y(20.8f), x(2.5f), y(20f));
-                front.close();
-                cv.drawPath(front, fp);
-                // 前盖顶部高光
-                fp.setShader(new android.graphics.LinearGradient(x(2f), y(10.4f), x(2f), y(14f),
-                    Color.argb(150, 255, 255, 255), Color.argb(0, 255, 255, 255),
-                    android.graphics.Shader.TileMode.CLAMP));
-                cv.drawPath(front, fp);
-                fp.setShader(null);
+                // filled amber folder with a lighter front panel
+                int back = Color.rgb(224, 168, 60);
+                int front = Color.rgb(245, 197, 92);
+                fill.setColor(back); fill.setAlpha(alpha);
+                Path p = new Path();
+                p.moveTo(x(2.5f), y(19.5f));
+                p.lineTo(x(2.5f), y(6f));
+                p.quadTo(x(2.5f), y(4.5f), x(4f), y(4.5f));
+                p.lineTo(x(9f), y(4.5f));
+                p.lineTo(x(11.5f), y(7.5f));
+                p.lineTo(x(20f), y(7.5f));
+                p.quadTo(x(21.5f), y(7.5f), x(21.5f), y(9f));
+                p.lineTo(x(21.5f), y(19.5f));
+                p.close();
+                cv.drawPath(p, fill);
+                fill.setColor(front);
+                Path q = new Path();
+                q.moveTo(x(2.5f), y(19.5f));
+                q.lineTo(x(4.2f), y(10.5f));
+                q.lineTo(x(21.5f), y(10.5f));
+                q.lineTo(x(21.5f), y(19.5f));
+                q.close();
+                cv.drawPath(q, fill);
                 fill.setColor(color); fill.setAlpha(alpha);
             } else if ("search".equals(n)) {
                 circle(10.5f, 10.5f, 6f, false);
@@ -361,10 +333,8 @@ final class Icons {
                 poly(false, false, 6.5f, 9.5f, 6.5f, 20, 17.5f, 20, 17.5f, 9.5f);
                 poly(false, false, 10, 20, 10, 14.5f, 14, 14.5f, 14, 20);
             } else if ("refresh".equals(n)) {
-                // 圆弧开口在右上，箭头尖正好落在弧的端点上，不再错位走样
-                arc(5.2f, 5.2f, 18.8f, 18.8f, -55, 295);
-                poly(false, false, 15.9f, 6.4f, 16.1f, 3.1f);
-                poly(false, false, 15.9f, 6.4f, 19.2f, 6.2f);
+                arc(5, 5, 19, 19, -40, 290);
+                poly(false, false, 19.8f, 4.2f, 19.4f, 9.4f, 14.6f, 8.4f);
             } else if ("edit".equals(n)) {
                 poly(false, false, 5, 19, 6.2f, 14.8f, 16.5f, 4.5f, 19.5f, 7.5f, 9.2f, 17.8f, 5, 19);
                 line(14.5f, 6.5f, 17.5f, 9.5f);

@@ -33,9 +33,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.StateListDrawable;
-import android.graphics.Outline;
-import android.view.ViewOutlineProvider;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -46,10 +43,6 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.graphics.drawable.Drawable;
 import android.graphics.LinearGradient;
-import android.graphics.RadialGradient;
-import android.graphics.Rect;
-import android.graphics.ColorFilter;
-import android.graphics.PixelFormat;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -89,31 +82,13 @@ import java.util.zip.ZipOutputStream;
 import java.util.zip.ZipFile;
 
 public class MainActivity extends Activity {
-    // glassMode: 0=无玻璃 1=柔光 2=液态玻璃(默认)
-    int glassMode = 2;
+    // glassMode: 0=无玻璃 1=柔光(默认) 2=液态玻璃
+    int glassMode = 1;
     boolean dark = false;
     int themeMode = 0; //0跟随系统(默认) 1浅色 2深色
     int langMode = 1; //0跟随系统 1简体中文(默认) 2English
     boolean en = false;
     int lightPalette = 6, darkPalette = 6; // 默认纯白/纯黑
-    // 背景：0=跟随配色（纯白就是纯白、纯黑就是纯黑，不强加渐变） 1=渐变色（用户自己选）
-    int bgMode = 0;
-    int layoutStyle = 0; // 0原生安卓(默认) 1简洁侧边导航 2底部导航+卡片
-    int gradPreset = 0; // 0-3 预设，4=自定义
-    int gradCount = 3;  // 自定义用 2 色还是 3 色
-    int gradSlot = 0;   // 自定义当前在改第几个颜色
-    int[] gradCustom = {0xFF38BDF8, 0xFFA78BFA, 0xFFF472B6};
-    static final String[] GRAD_PRESET_NAMES = {"青紫粉","海洋","日落","薄荷柠檬","自定义"};
-    static final int[][] GRAD_PRESETS = {
-        {0xFF38BDF8, 0xFFA78BFA, 0xFFF472B6},
-        {0xFF22D3EE, 0xFF3B82F6, 0xFF1E3A8A},
-        {0xFFFBBF24, 0xFFF97316, 0xFFDB2777},
-        {0xFF6EE7B7, 0xFFA3E635, 0xFFFDE68A}};
-    int[] gradColors() {
-        if (gradPreset >= 0 && gradPreset < GRAD_PRESETS.length) return GRAD_PRESETS[gradPreset];
-        return gradCount == 2 ? new int[]{gradCustom[0], gradCustom[1]}
-                              : new int[]{gradCustom[0], gradCustom[1], gradCustom[2]};
-    }
     volatile boolean searchCancelled = false;
     // 纯白 / 纯黑追加在末尾，避免已保存的配色序号错位；设置中置于首位展示
     static final String[] LIGHT_PALETTE_NAMES = {"雾蓝","玫粉","薄荷绿","薰衣草","蜜桃橙","奶油黄","纯白"};
@@ -140,8 +115,6 @@ public class MainActivity extends Activity {
     int sortMode = 0; //0名称 1大小 2时间
     boolean showHidden = false;
     float splitRatio = 0.5f; // 左栏占比
-    boolean splitLocked = false; // 分栏锁定防误触（长按分隔条5秒锁/3秒解）
-    AlertDialog settingsDlg; int settingsScrollY = 0; ScrollView settingsSv;
     SharedPreferences prefs;
     final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -149,7 +122,6 @@ public class MainActivity extends Activity {
     // 颜色跟随主题（纯白浅灰、彩色配色柔和同色系、深色深灰），拖动时手柄高亮。
     class DividerView extends View {
         boolean dragging = false;
-        float lockProgress = 0f; // 长按锁定/解锁进度 0~1
         DividerView() { super(MainActivity.this); }
         @Override protected void onDraw(Canvas c) {
             super.onDraw(c);
@@ -171,82 +143,13 @@ public class MainActivity extends Activity {
                 : isPureBlack() ? Color.rgb(100, 116, 139)
                 : withAlpha(blend(accent(), dark ? Color.WHITE : Color.rgb(100,116,139), 0.35f), 230));
             c.drawRoundRect(handle, hw / 2f, hw / 2f, paint);
-            if (glassMode == 2) {
-                paint.setColor(withAlpha(Color.WHITE, dark ? 150 : 210));
-                RectF hi = new RectF(handle.left + hw * 0.18f, handle.top + dp(4),
-                    handle.left + hw * 0.45f, handle.bottom - dp(4));
-                c.drawRoundRect(hi, hw / 4f, hw / 4f, paint);
-            }
-            // 锁定小提示：手柄正上方一个小锁，不加框不碍眼
-            if (splitLocked) {
-                float cx = w / 2f, cy = h / 2f - hh / 2f - dp(16);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(Math.max(1.4f, dp(1.6f)));
-                paint.setColor(accentText());
-                c.drawArc(new RectF(cx - dp(4), cy - dp(7), cx + dp(4), cy + dp(1)), 180, 180, false, paint);
-                paint.setStyle(Paint.Style.FILL);
-                c.drawRoundRect(new RectF(cx - dp(5), cy - dp(2), cx + dp(5), cy + dp(6)), dp(2), dp(2), paint);
-                paint.setColor(dark ? Color.BLACK : Color.WHITE);
-                c.drawCircle(cx, cy + dp(2), dp(1.4f), paint);
-            }
-            // 长按进度弧：绕手柄一圈，满了就锁/解锁
-            if (lockProgress > 0.01f) {
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(Math.max(1.6f, dp(2)));
-                paint.setStrokeCap(Paint.Cap.ROUND);
-                paint.setColor(accentText());
-                float rr = dp(16);
-                c.drawArc(new RectF(w/2f-rr, h/2f-rr, w/2f+rr, h/2f+rr), -90, 360*lockProgress, false, paint);
-                paint.setStyle(Paint.Style.FILL);
-            }
-        }
-    }
-    // 侧栏底部雾化：只在左边设置/深色按钮上方，侧栏列表滚到这里
-    // 渐渐雾化消失、融进底部按钮区，不在双栏上加雾化。
-    class FogView extends View {
-        FogView() { super(MainActivity.this); setClickable(false); setFocusable(false); }
-        @Override protected void onDraw(Canvas c) {
-            // 底色对齐侧栏玻璃底部颜色，雾化下沿和设置/深色区无缝衔接
-            int base = dark ? Color.rgb(18,26,42)
-                : isPureWhite() ? Color.rgb(226,238,252)
-                : blend(Color.WHITE, tintBase(), 0.45f);
-            Paint fp = new Paint();
-            fp.setShader(new LinearGradient(0, 0, 0, getHeight(),
-                new int[]{withAlpha(base, 0), withAlpha(base, 110), withAlpha(base, 242)},
-                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, getWidth(), getHeight(), fp);
         }
     }
     // 根布局：抽屉手势拖拽（左边缘右滑打开、打开时左滑关闭，跟手并吸附），
     // 其余触摸原样分发，不影响双栏双指操作与列表滚动。
     class RootLayout extends FrameLayout {
-        float shineX = -9999, shineY = -9999, shineA = 0;
-        RootLayout() { super(MainActivity.this); setWillNotDraw(false); }
-        @Override protected void dispatchDraw(Canvas c) {
-            super.dispatchDraw(c);
-            if (glassMode == 2 && shineA > 0.01f) {
-                Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
-                float r = dp(150);
-                sp.setShader(new RadialGradient(shineX, shineY, r,
-                    new int[]{withAlpha(Color.WHITE, (int)(70 * shineA)), withAlpha(Color.WHITE, 0)},
-                    null, Shader.TileMode.CLAMP));
-                c.drawCircle(shineX, shineY, r, sp);
-            }
-        }
+        RootLayout() { super(MainActivity.this); }
         @Override public boolean dispatchTouchEvent(MotionEvent e) {
-            // 液态玻璃拖动：手指拖到哪，高光跟到哪，松手淡出
-            if (glassMode == 2) {
-                int act = e.getActionMasked();
-                if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_MOVE) {
-                    shineX = e.getX(); shineY = e.getY(); shineA = 1f; invalidate();
-                } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-                    final float[] a = {1f};
-                    ValueAnimator va = ValueAnimator.ofFloat(1f, 0f);
-                    va.setDuration(350);
-                    va.addUpdateListener(an -> { shineA = (Float) an.getAnimatedValue(); invalidate(); });
-                    va.start();
-                }
-            }
             if (drawerSidebar == null || splashView != null
                     || "tabletLandscape".equals(layoutMode)) {
                 return super.dispatchTouchEvent(e);
@@ -390,7 +293,7 @@ public class MainActivity extends Activity {
         sidebarVisible = true; savePrefs();
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float wDp = dm.widthPixels / dm.density;
-        residentSidebarWidth = dp(Math.max(232, Math.min(300, wDp * 0.24f)));
+        residentSidebarWidth = dp(Math.max(260, Math.min(360, wDp * 0.28f)));
         sidebar = buildSidebar();
         residentSidebarWrap = new FrameLayout(this);
         residentSidebarWrap.setClipChildren(true);
@@ -461,7 +364,7 @@ public class MainActivity extends Activity {
     // 整栏触摸拦截层：任意触摸（文件项/长按/滚动/空白/栏头按钮）先登记活动栏，
     // 再把事件原样交给子控件，不影响点击打开与滚动手势。
     // 按 pointer 追踪每栏正在触摸的手指：两指分别落在左右栏且真正同时按下时，
-    // 两栏标签前都带小圆点，底部状态显示「双栏（同时操作）」；
+    // 两栏同时显示活动边框，底部状态显示「双栏（同时操作）」；
     // 快速交替点击不重叠，不会误判为双栏。
     class PaneContainer extends LinearLayout {
         final int paneIndex;
@@ -490,7 +393,7 @@ public class MainActivity extends Activity {
     }
     Pane[] panes = new Pane[2];
     int active = 0; // 最后触摸/操作的栏，双栏同时操作时依赖活动栏的功能以它为准
-    int activeUiMask = -1; // 当前界面上已标小圆点的栏位掩码，-1 表示需重画（新建界面后）
+    int activeUiMask = -1; // 当前界面上已画选中边框的栏位掩码，-1 表示需重画（新建界面后）
     // 每栏当前按下的 pointerId 集合（多点触控追踪）
     @SuppressWarnings("unchecked")
     final Set<Integer>[] panePointers = new Set[]{new HashSet<Integer>(), new HashSet<Integer>()};
@@ -534,10 +437,10 @@ public class MainActivity extends Activity {
         }
     }
     void afterPaneTouchEnd(int idx) {
-        if (dualTouch()) { setActive(active); return; } // 仍有两指分落双栏，两边都标着
+        if (dualTouch()) { setActive(active); return; } // 仍有两指分落双栏，保持双框
         int other = 1 - idx;
-        if (!panePointers[other].isEmpty()) setActive(other); // 只剩对栏手指，标记切到对栏
-        else setActive(active); // 全部抬起：保留最后触摸栏的标记，状态由双栏恢复单栏
+        if (!panePointers[other].isEmpty()) setActive(other); // 只剩对栏手指，单框切到对栏
+        else setActive(active); // 全部抬起：保留最后触摸栏单框，状态由双栏恢复单栏
     }
     List<File> clipboard = new ArrayList<>();
     boolean clipboardCut = false;
@@ -565,7 +468,7 @@ public class MainActivity extends Activity {
     int[] savedScrollPos = new int[2];
     int[] savedScrollTop = new int[2];
     TextView titleView, statusView;
-    Button topSearch, topStar, topRecent, topPlus, topTheme, topSettings;
+    Button topSearch, topStar, topRecent, topPlus;
     View divider;
     Button[] toolBtns;
     boolean videoFullscreen = false;
@@ -597,7 +500,7 @@ public class MainActivity extends Activity {
     boolean isPureBlack() { return dark && darkPalette == DARK_PALETTES.length - 1; }
     int textColor() { return isPureWhite() ? Color.rgb(17,24,39)
         : dark ? Color.rgb(240,246,252) : Color.rgb(24,34,48); }
-    int subColor() { return dark ? Color.rgb(196,212,230) : Color.rgb(51,65,85); }
+    int subColor() { return dark ? Color.rgb(175,192,212) : Color.rgb(71,85,105); }
     // 强调色作文字时加深（浅色）/提亮（深色），保证与背景对比度足够
     int accentText() { return dark ? blend(accent(), Color.WHITE, 0.25f)
                                    : blend(accent(), Color.BLACK, 0.38f); }
@@ -614,362 +517,87 @@ public class MainActivity extends Activity {
     }
     int withAlpha(int c, int a) { return Color.argb(a, Color.red(c), Color.green(c), Color.blue(c)); }
 
-    // ===== 液态玻璃绘制 =====
-    // 边缘折射/色散/镜面高光的画法借鉴了两个开源项目（许可证见 LICENSES）：
-    // Kyant0/AndroidLiquidGlass（Apache-2.0）的 SDF 透镜思路，和
-    // QWEA0/Liquid-Glass-Android（MIT）的边缘色散与高光。原项目是 Compose/
-    // AGSL 实现，这里按纯 Java Canvas 重新写了一遍核心绘制，没有搬代码。
-    // 背景颜色听用户的：选纯白就是纯白、纯黑就是纯黑；想要渐变去设置里
-    // 自己选（预设或自定义 2~3 色）。玻璃感靠面板自己的高光和折射边，
-    // 不靠偷偷给背景上色。静态绘制，无逐帧模糊，列表行不套玻璃。
-    class AuroraDrawable extends Drawable {
-        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        @Override public void draw(Canvas c) {
-            Rect b = getBounds();
-            int w = b.width(), h = b.height();
-            if (w <= 0 || h <= 0) return;
-            int tint = tintBase(), acc = accent();
-            // 纯白/纯黑 + 跟随配色：就给纯色，不加任何渐变光晕
-            if (bgMode == 0 && (isPureWhite() || isPureBlack())) {
-                paint.setShader(null);
-                paint.setColor(isPureWhite() ? Color.WHITE : Color.BLACK);
-                c.drawRect(b, paint);
-                return;
-            }
-            if (bgMode == 1) {
-                // 用户自选渐变：2~3 色斜向渐变 + 同色系柔光团（模拟模糊后的底色）
-                int[] gc = gradColors();
-                // 整体渐变：整个界面一张图，左浅右深、过渡拉长不跳色。
-                // 按钮/面板是半透明玻璃，透出的就是它所在位置的背景色，
-                // 所以每个元素颜色随位置走、和背景融在一起，不会断层。
-                int[] soft = new int[gc.length];
-                for (int i = 0; i < gc.length; i++) {
-                    float f = gc.length == 1 ? 0f : i / (float) (gc.length - 1);
-                    soft[i] = dark ? blend(gc[i], Color.BLACK, 0.25f + 0.45f * f)
-                                   : blend(gc[i], Color.WHITE, 0.62f - 0.42f * f);
-                }
-                paint.setShader(new LinearGradient(0, 0, w, h * 0.35f, soft, null, Shader.TileMode.CLAMP));
-                c.drawRect(b, paint);
-                paint.setShader(null);
-                if (glassMode == 0) return;
-                float[][] pos = {{0.08f,0.06f},{0.9f,0.12f},{0.82f,0.9f}};
-                for (int i = 0; i < gc.length; i++) {
-                    float cx = w * pos[i][0], cy = h * pos[i][1];
-                    float r = Math.max(w, h) * 0.55f;
-                    int a = glassMode == 2 ? 70 : 38;
-                    paint.setShader(new RadialGradient(cx, cy, r,
-                        new int[]{withAlpha(gc[i], a), withAlpha(gc[i], a / 3), withAlpha(gc[i], 0)},
-                        new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawCircle(cx, cy, r, paint);
-                }
-                paint.setShader(null);
-                return;
-            }
-            // 跟随配色：纯色背景，不偷偷加极光/粉色渐变。渐变只在用户选了渐变色时出现。
-            paint.setShader(null);
-            paint.setColor(tint);
-            c.drawRect(b, paint);
-        }
-        @Override public void setAlpha(int a) { paint.setAlpha(a); }
-        @Override public void setColorFilter(ColorFilter f) { paint.setColorFilter(f); }
-        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
-    }
-
-    class GlassDrawable extends Drawable {
-        final float radius; final boolean strong; final boolean sheet;
-        int strokeColor = 0; float strokeW = 0;
-        float dragOffsetX = 0f; // 拖动时高光偏移
-        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        GlassDrawable(float radiusDp, boolean strong, boolean sheet) {
-            this.radius = dp(radiusDp); this.strong = strong; this.sheet = sheet;
-        }
-        void setStroke(float wPx, int color) { strokeW = wPx; strokeColor = color; invalidateSelf(); }
-        void setDragOffset(float offX) {
-            dragOffsetX = offX; invalidateSelf();
-        }
-        @Override public void draw(Canvas c) {
-            Rect b = getBounds();
-            float w = b.width(), h = b.height();
-            if (w <= 0 || h <= 0) return;
-            float r = Math.min(radius, Math.min(w, h) / 2f);
-            RectF rect = new RectF(b.left, b.top, b.right, b.bottom);
-            Path clip = new Path();
-            if (sheet) {
-                clip.addRoundRect(rect, new float[]{r,r,r,r,0,0,0,0}, Path.Direction.CW);
-            } else {
-                clip.addRoundRect(rect, r, r, Path.Direction.CW);
-            }
-            int acc = accent(), tint = tintBase();
-            paint.setAlpha(255); paint.setStyle(Paint.Style.FILL);
-            c.save();
-            c.clipPath(clip);
-            if (sheet) {
-                // 弹窗必须有不透明底：不然底下文件列表文字透上来重叠看不清。
-                // 先铺不透明雾化底色，玻璃高光再叠在上面。
-                paint.setShader(null);
-                paint.setColor(sheetColor());
-                c.drawRect(rect, paint);
-            }
+    GradientDrawable glassBg(int radiusDp, boolean strong) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(radiusDp));
+        int tint = tintBase(), acc = accent();
+        if (isPureWhite()) {
             if (glassMode == 0) {
-                paint.setShader(null);
-                paint.setColor(isPureWhite() ? Color.WHITE : isPureBlack() ? Color.rgb(12,12,14)
-                    : blend(dark ? Color.rgb(28,36,48) : Color.WHITE, tint, dark ? 0.45f : 0.35f));
-                c.drawRect(rect, paint);
+                g.setColor(Color.WHITE);
+            } else if (glassMode == 1) {
+                g.setColors(new int[]{withAlpha(Color.WHITE, strong ? 242 : 228),
+                                      withAlpha(Color.rgb(248,250,252), strong ? 242 : 228)});
+                g.setOrientation(GradientDrawable.Orientation.TL_BR);
             } else {
-                boolean liquid = glassMode == 2;
-                int top, mid, bot;
-                if (bgMode == 1) {
-                    // 渐变背景下玻璃只加一层中性透光，不自己上色：
-                    // 透出来的是全局渐变在它那个位置的颜色。
-                    int a = liquid ? (strong ? 96 : 72) : (strong ? 150 : 128);
-                    int base = dark ? Color.rgb(18,22,32) : Color.WHITE;
-                    top = withAlpha(base, Math.min(255, a + 40));
-                    mid = withAlpha(base, a);
-                    bot = withAlpha(base, a + 16);
-                } else if (isPureWhite()) {
-                    // 背景纯白，但玻璃本身要看得见：淡蓝透光渐变+折射边框，
-                    // 不是雾粉、不是灰。无玻璃档才是全白（上面 glassMode==0）。
-                    if (liquid) {
-                        top = Color.argb(235, 255, 255, 255);
-                        mid = Color.argb(215, 232, 244, 255);
-                        bot = Color.argb(225, 219, 236, 255);
-                    } else if (glassMode == 1) {
-                        top = Color.WHITE; mid = Color.rgb(240, 247, 255); bot = Color.rgb(232, 242, 255);
-                    } else top = mid = bot = Color.WHITE;
-                } else if (isPureBlack()) {
-                    top = mid = bot = Color.rgb(10,10,12);
-                } else if (dark) {
-                    int a = liquid ? (strong ? 170 : 145) : (strong ? 225 : 205);
-                    top = withAlpha(blend(tint, Color.WHITE, 0.10f), a);
-                    mid = withAlpha(tint, a);
-                    bot = withAlpha(tint, a);
-                } else {
-                    int a = liquid ? (strong ? 205 : 185) : (strong ? 235 : 220);
-                    top = withAlpha(Color.WHITE, Math.min(255, a + 35));
-                    mid = withAlpha(blend(Color.WHITE, tint, 0.55f), a);
-                    bot = withAlpha(blend(Color.WHITE, accent(), 0.28f), a);
-                }
-                paint.setShader(new LinearGradient(0, 0, w * 0.55f, h,
-                    new int[]{top, mid, bot}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-                c.drawRect(rect, paint);
-                // 穹顶高光：顶部椭圆白光，玻璃凸起感的来源
-                float domeH = Math.min(h * 0.5f, dp(72));
-                int domeA = liquid ? (dark ? 56 : 110) : (dark ? 24 : 52);
-                paint.setShader(new LinearGradient(0, 0, 0, domeH,
-                    withAlpha(Color.WHITE, domeA), withAlpha(Color.WHITE, 0), Shader.TileMode.CLAMP));
-                RectF dome = new RectF(rect.left + w * 0.06f, rect.top - domeH * 0.72f,
-                    rect.right - w * 0.06f, rect.top + domeH * 0.28f);
-                c.drawOval(dome, paint);
-                if (liquid) {
-                    // 斜向反光带：一条柔和的亮带斜扫过面板
-                    float sh = dragOffsetX;
-                    paint.setShader(new LinearGradient(sh - w * 0.3f, 0, sh + w * 1.3f, h * 0.35f,
-                        new int[]{withAlpha(Color.rgb(125,211,252), 0), withAlpha(dark ? Color.WHITE : Color.rgb(186,230,253), dark ? 40 : 85),
-                                  withAlpha(Color.WHITE, 0)},
-                        new float[]{0.18f, 0.42f, 0.66f}, Shader.TileMode.CLAMP));
-                    c.drawRect(rect, paint);
-                    { // 底部彩色折射：浅色模式也要看得见玻璃
-                    paint.setShader(new LinearGradient(0, 0, w, 0,
-                        new int[]{withAlpha(Color.rgb(56,189,248), 0),
-                                  withAlpha(blend(acc, Color.rgb(56,189,248), 0.5f), dark ? 52 : 72),
-                                  withAlpha(Color.rgb(244,114,182), 0)},
-                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawRect(rect.left, rect.bottom - dp(3), rect.right, rect.bottom, paint);
-                    }
-                }
-                paint.setShader(null);
+                g.setColors(new int[]{withAlpha(Color.WHITE, strong ? 225 : 195),
+                                      withAlpha(Color.rgb(241,245,249), strong ? 225 : 195),
+                                      withAlpha(Color.WHITE, strong ? 235 : 210)});
+                g.setOrientation(GradientDrawable.Orientation.TL_BR);
             }
-            c.restore();
-            // 面板框要在，但不要灰框：液态玻璃边缘折射框——
-            // 上边白亮、左边青、右边紫蓝、下边淡蓝，渐变描边一圈。
-            if (glassMode != 0) {
-                boolean liquid2 = glassMode == 2;
-                float inset = dp(0.9f);
-                RectF fr = new RectF(rect.left + inset, rect.top + inset,
-                    rect.right - inset, rect.bottom - inset);
-                float frad = Math.max(0f, r - inset);
-                int aTop = liquid2 ? (dark ? 200 : 255) : 150;
-                int aSide = liquid2 ? (dark ? 150 : 190) : 110;
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(Math.max(1.2f, dp(liquid2 ? 1.6f : 1.1f)));
-                paint.setShader(new LinearGradient(fr.left, fr.top, fr.right, fr.bottom,
-                    new int[]{withAlpha(Color.WHITE, aTop),
-                              withAlpha(Color.rgb(56,189,248), aSide),
-                              withAlpha(Color.rgb(129,140,248), aSide),
-                              withAlpha(dark ? Color.rgb(125,211,252) : Color.rgb(147,197,253), aSide)},
-                    new float[]{0f, 0.38f, 0.72f, 1f}, Shader.TileMode.CLAMP));
-                if (sheet) {
-                    Path fp2 = new Path();
-                    fp2.addRoundRect(fr, new float[]{frad,frad,frad,frad,0,0,0,0}, Path.Direction.CW);
-                    c.drawPath(fp2, paint);
-                } else c.drawRoundRect(fr, frad, frad, paint);
-                // 内侧第二道细高光，玻璃厚度的感觉
-                if (liquid2) {
-                    float in2 = dp(2.6f);
-                    RectF fr2 = new RectF(rect.left + in2, rect.top + in2,
-                        rect.right - in2, rect.bottom - in2);
-                    float frad2 = Math.max(0f, r - in2);
-                    paint.setStrokeWidth(Math.max(1f, dp(1f)));
-                    paint.setShader(new LinearGradient(0, fr2.top, 0, fr2.bottom,
-                        withAlpha(Color.WHITE, dark ? 90 : 170),
-                        withAlpha(Color.rgb(125,211,252), dark ? 40 : 70), Shader.TileMode.CLAMP));
-                    if (sheet) {
-                        Path fp3 = new Path();
-                        fp3.addRoundRect(fr2, new float[]{frad2,frad2,frad2,frad2,0,0,0,0}, Path.Direction.CW);
-                        c.drawPath(fp3, paint);
-                    } else c.drawRoundRect(fr2, frad2, frad2, paint);
-                }
-                paint.setShader(null);
-            }
-            paint.setStyle(Paint.Style.FILL);
+            g.setStroke(dp(1), Color.rgb(226,232,240));
+            return g;
         }
-        @Override public void setAlpha(int a) { paint.setAlpha(a); }
-        @Override public void setColorFilter(ColorFilter f) { paint.setColorFilter(f); }
-        @Override public int getOpacity() { return sheet ? PixelFormat.OPAQUE : PixelFormat.TRANSLUCENT; }
-    }
-
-    // 所有弹窗统一不透明底色（设置/详情/菜单/查看页都走这里）
-    int sheetColor() { return dark ? Color.rgb(16,22,36) : isPureWhite() ? Color.WHITE : blend(Color.WHITE, tintBase(), 0.35f); }
-    GlassDrawable glassBg(int radiusDp, boolean strong) {
-        return new GlassDrawable(radiusDp, strong, false);
-    }
-    Drawable rootBg() { return new AuroraDrawable(); }
-    // 按钮按下态：玻璃加深+描边点亮，按下有反馈而不是毫无反应
-    Drawable glassBtnBg(int radiusDp) {
-        GlassDrawable normal = glassBg(radiusDp, false);
-        GlassDrawable pressed = glassBg(radiusDp, true);
-        StateListDrawable st = new StateListDrawable();
-        st.addState(new int[]{android.R.attr.state_pressed}, pressed);
-        st.addState(new int[]{}, normal);
-        return st;
-    }
-    // 浮动投影按圆角裁剪，避免 elevation 投出矩形影子
-    void glassElevation(View v, final int radiusDp, int elevDp) {
-        // 不加投影（灰影也是一圈灰框），只按圆角裁剪内容防切边
-        v.setElevation(0);
-        v.setOutlineProvider(new ViewOutlineProvider() {
-            @Override public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(radiusDp));
+        if (isPureBlack()) {
+            if (glassMode == 0) {
+                g.setColor(Color.rgb(10,10,12));
+            } else {
+                int a = glassMode == 1 ? (strong ? 238 : 222) : (strong ? 205 : 175);
+                g.setColors(new int[]{withAlpha(Color.rgb(24,24,27), a),
+                                      withAlpha(Color.BLACK, a)});
+                g.setOrientation(GradientDrawable.Orientation.TL_BR);
             }
-        });
-        v.setClipToOutline(true);
-    }
-    // 去掉按钮默认投影动画：不然圆角按钮底下投出一个方形大黑边
-    void noShadow(View v) {
-        v.setElevation(0);
-        v.setStateListAnimator(null);
-    }
-    void setGlassDragState(View v, float offX) {
-        Drawable d = v.getBackground();
-        if (d instanceof GlassDrawable) ((GlassDrawable) d).setDragOffset(offX);
-        else if (d instanceof StateListDrawable) {
-            StateListDrawable st = (StateListDrawable) d;
-            for (int i = 0; i < 2; i++) {
-                Drawable cur = st.getStateDrawable(i);
-                if (cur instanceof GlassDrawable) ((GlassDrawable) cur).setDragOffset(offX);
-            }
-        } else if (d instanceof LayerDrawable) {
-            Drawable first = ((LayerDrawable) d).getDrawable(0);
-            if (first instanceof GlassDrawable) ((GlassDrawable) first).setDragOffset(offX);
+            g.setStroke(dp(1), Color.rgb(63,63,70));
+            return g;
         }
-    }
-    // 液态玻璃长按拖动：长按玻璃按钮后左右拖，玻璃跟手拉伸、高光跟随、
-    // 松手弹性回位。无框。普通点按不受影响。
-    void installLiquidDrag(final View v) {
-        v.setOnTouchListener(new View.OnTouchListener() {
-            float downX, downY; boolean dragging = false, longFired = false;
-            Runnable longRun;
-            @Override public boolean onTouch(View view, MotionEvent e) {
-                if (glassMode != 2) return false;
-                int a = e.getActionMasked();
-                if (a == MotionEvent.ACTION_DOWN) {
-                    downX = e.getRawX(); downY = e.getRawY(); dragging = false; longFired = false;
-                    longRun = () -> {
-                        longFired = true; dragging = true;
-                        view.setPressed(false);
-                        if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(true);
-                        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                        view.animate().scaleX(1.05f).scaleY(1.05f).setDuration(140).start();
-                    };
-                    view.postDelayed(longRun, 420);
-                    return false;
-                } else if (a == MotionEvent.ACTION_MOVE) {
-                    float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
-                    if (!dragging) {
-                        if (Math.abs(dx) > dp(14) || Math.abs(dy) > dp(14)) {
-                            if (longRun != null) view.removeCallbacks(longRun);
-                        }
-                        return false;
-                    }
-                    float max = dp(96);
-                    float tx = Math.max(-max, Math.min(max, dx));
-                    view.setTranslationX(tx);
-                    float stretch = Math.min(0.20f, Math.abs(tx) / dp(520));
-                    view.setScaleX(1.05f + stretch);
-                    view.setScaleY(1.05f - stretch * 0.45f);
-                    setGlassDragState(view, tx);
-                    return true;
-                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                    if (longRun != null) view.removeCallbacks(longRun);
-                    if (!dragging) return false;
-                    dragging = false;
-                    ValueAnimator va = ValueAnimator.ofFloat(1f, 0f);
-                    va.setDuration(380);
-                    va.setInterpolator(new android.view.animation.OvershootInterpolator(1.6f));
-                    final float fromTx = view.getTranslationX();
-                    va.addUpdateListener(an -> {
-                        float f = (Float) an.getAnimatedValue();
-                        view.setTranslationX(fromTx * f);
-                        view.setScaleX(1f + 0.05f * f);
-                        view.setScaleY(1f + 0.05f * f);
-                        setGlassDragState(view, fromTx * f);
-                    });
-                    va.start();
-                    if (view.getParent() != null) view.getParent().requestDisallowInterceptTouchEvent(false);
-                    return true; // 吃掉这次抬起，不触发点击
-                }
-                return dragging;
-            }
-        });
-    }
-    // 全局去滚动条大灰条 + 去边缘光晕，功能页内部统一新样子
-    void polishTree(View v) {
-        if (v == null) return;
-        noShadow(v); // 方形黑边投影全去掉，圆角就是圆角
-        v.setVerticalScrollBarEnabled(false);
-        v.setHorizontalScrollBarEnabled(false);
-        if (v instanceof AbsListView) {
-            ((AbsListView) v).setFastScrollEnabled(false);
-            ((AbsListView) v).setOverScrollMode(View.OVER_SCROLL_NEVER);
+        if (glassMode == 0) {
+            g.setColor(blend(dark ? Color.rgb(28,36,48) : Color.WHITE, tint, dark ? 0.45f : 0.35f));
+            g.setStroke(dp(1), blend(dark ? Color.rgb(52,66,84) : Color.rgb(208,218,230), acc, 0.35f));
+        } else if (glassMode == 1) {
+            int a = strong ? 215 : 175;
+            g.setColors(new int[]{withAlpha(blend(dark?Color.rgb(52,72,98):Color.WHITE, tint, 0.55f), a),
+                                  withAlpha(blend(dark?Color.rgb(30,44,64):Color.rgb(226,238,250), tint, 0.65f), a)});
+            g.setOrientation(GradientDrawable.Orientation.TL_BR);
+            g.setStroke(dp(1), dark ? withAlpha(blend(Color.WHITE, acc, 0.45f), 130)
+                                  : withAlpha(blend(acc, Color.rgb(100,116,139), 0.35f), 150));
+        } else {
+            int a = strong ? 155 : 110;
+            g.setColors(new int[]{withAlpha(blend(Color.WHITE, acc, dark?0.45f:0.25f), a+60),
+                                  withAlpha(blend(tint, acc, 0.45f), a),
+                                  withAlpha(blend(tint, Color.rgb(255,190,225), 0.4f), a+30)});
+            g.setOrientation(GradientDrawable.Orientation.TL_BR);
+            g.setStroke(dp(1), dark ? withAlpha(blend(Color.WHITE, acc, 0.3f), 210)
+                                  : withAlpha(blend(acc, Color.rgb(100,116,139), 0.3f), 170));
         }
-        if (v instanceof ScrollView || v instanceof HorizontalScrollView)
-            v.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) polishTree(g.getChildAt(i));
+        return g;
+    }
+    GradientDrawable rootBg() {
+        GradientDrawable g = new GradientDrawable();
+        if (isPureWhite()) { g.setColor(Color.WHITE); return g; }
+        if (isPureBlack()) { g.setColor(Color.BLACK); return g; }
+        int tint = tintBase(), acc = accent();
+        if (glassMode == 0) {
+            g.setColor(blend(dark ? Color.rgb(16,22,32) : Color.rgb(242,245,248), tint, dark ? 0.55f : 0.5f));
+        } else if (glassMode == 1) {
+            g.setColors(new int[]{blend(dark?Color.rgb(18,30,48):Color.WHITE, tint, 0.75f),
+                                  blend(dark?Color.rgb(24,38,58):Color.rgb(240,246,252), tint, 0.9f)});
+            g.setOrientation(GradientDrawable.Orientation.TL_BR);
+        } else {
+            g.setColors(new int[]{blend(tint, acc, 0.55f), tint,
+                                  blend(tint, Color.rgb(255,200,230), 0.45f),
+                                  blend(tint, Color.rgb(170,240,220), 0.4f)});
+            g.setOrientation(GradientDrawable.Orientation.TL_BR);
         }
+        return g;
     }
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         ShareProvider.authority = getPackageName() + ".share";
         prefs = getSharedPreferences("glassfm", MODE_PRIVATE);
-        glassMode = prefs.getInt("glassMode", 2);
-        // v1.5 迁移：液态玻璃大改版，旧版默认柔光在纯白下几乎看不见玻璃，
-        // 升级后一次性切到液态玻璃；之后用户在设置里改的档位正常保留。
-        if (!prefs.contains("glassLiquidV15")) {
-            glassMode = 2;
-            prefs.edit().putBoolean("glassLiquidV15", true).putInt("glassMode", 2).apply();
-        }
+        glassMode = prefs.getInt("glassMode", 1);
         langMode = prefs.contains("langMode") ? prefs.getInt("langMode", 1) : 1;
         en = computeEnglish();
         // 首次安装默认跟随系统；已手动选择过的用户保留其选择
         themeMode = prefs.contains("themeMode") ? prefs.getInt("themeMode", 0) : 0;
-        bgMode = prefs.getInt("bgMode", 0);
-        layoutStyle = prefs.getInt("layoutStyle", 0);
-        gradPreset = prefs.getInt("gradPreset", 0);
-        gradCount = prefs.getInt("gradCount", 3);
-        gradCustom = new int[]{prefs.getInt("gradC0", 0xFF38BDF8),
-            prefs.getInt("gradC1", 0xFFA78BFA), prefs.getInt("gradC2", 0xFFF472B6)};
         lightPalette = prefs.getInt("lightPalette", 6);
         darkPalette = prefs.getInt("darkPalette", 6);
         // v1.4.4 迁移：旧版默认雾蓝/深海蓝(序号0)视为未手动选配色，改为纯白/纯黑；
@@ -978,7 +606,7 @@ public class MainActivity extends Activity {
             if (lightPalette == 0) lightPalette = 6;
             if (darkPalette == 0) darkPalette = 6;
             prefs.edit().putBoolean("paletteDefaultV144", true)
-                .putInt("lightPalette", lightPalette).putInt("darkPalette", darkPalette).putInt("bgMode", bgMode).putInt("layoutStyle", layoutStyle).putInt("gradPreset", gradPreset).putInt("gradCount", gradCount).putInt("gradC0", gradCustom[0]).putInt("gradC1", gradCustom[1]).putInt("gradC2", gradCustom[2]).apply();
+                .putInt("lightPalette", lightPalette).putInt("darkPalette", darkPalette).apply();
         }
         dark = themeMode == 0 ? ((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
                                : themeMode == 2;
@@ -989,7 +617,6 @@ public class MainActivity extends Activity {
         sortMode = prefs.getInt("sortMode", 0);
         showHidden = prefs.getBoolean("showHidden", false);
         splitRatio = prefs.getFloat("splitRatio", 0.5f);
-        splitLocked = prefs.getBoolean("splitLocked", false);
         active = Math.max(0, Math.min(1, prefs.getInt("activePane", 0)));
         String leftPath = prefs.getString("leftPath", storageRoot());
         String rightPath = prefs.getString("rightPath", storageRoot() + "/Download");
@@ -1038,9 +665,7 @@ public class MainActivity extends Activity {
         SharedPreferences.Editor e = prefs.edit();
         e.putInt("glassMode", glassMode).putBoolean("dark", dark).putInt("themeMode", themeMode).putInt("langMode", langMode).putInt("lightPalette", lightPalette).putInt("darkPalette", darkPalette).putBoolean("sidebarVisible", sidebarVisible).putBoolean("trashDefault", trashDefault).putBoolean("splashEnabled", splashEnabled)
          .putFloat("fontScale", fontScale).putInt("sortMode", sortMode)
-         .putBoolean("showHidden", showHidden).putFloat("splitRatio", splitRatio).putBoolean("splitLocked", splitLocked).putInt("activePane", active)
-         .putInt("bgMode", bgMode).putInt("layoutStyle", layoutStyle).putInt("gradPreset", gradPreset).putInt("gradCount", gradCount)
-         .putInt("gradC0", gradCustom[0]).putInt("gradC1", gradCustom[1]).putInt("gradC2", gradCustom[2]);
+         .putBoolean("showHidden", showHidden).putFloat("splitRatio", splitRatio).putInt("activePane", active);
         if (panes[0] != null && panes[0].dir != null) e.putString("leftPath", panes[0].dir.getAbsolutePath());
         if (panes[1] != null && panes[1].dir != null) e.putString("rightPath", panes[1].dir.getAbsolutePath());
         e.apply();
@@ -1056,17 +681,17 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(tr(s)); b.setTextSize(14 * fontScale); b.setTextColor(textColor());
         b.setAllCaps(false); b.setGravity(Gravity.CENTER); b.setIncludeFontPadding(false);
-        b.setBackground(glassBtnBg(20)); // Material 胶囊按钮
-        b.setPadding(dp(16), dp(4), dp(16), dp(4));
-        b.setMinHeight(dp(40)); b.setMinimumHeight(dp(40)); b.setMinWidth(dp(64));
+        b.setBackground(glassBg(18, false));
+        b.setPadding(dp(10), dp(4), dp(10), dp(4));
+        b.setMinHeight(dp(48)); b.setMinimumHeight(dp(48)); b.setMinWidth(dp(56));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         b.setLayoutParams(lp);
         if (l != null) b.setOnClickListener(l);
-        noShadow(b); installLiquidDrag(b);
         return b;
     }
+
 
     // 自绘线条图标（Icons.java），跟随主题配色，无 emoji
     Drawable icon(String name, int sizeDp) {
@@ -1102,27 +727,28 @@ public class MainActivity extends Activity {
         b.setIncludeFontPadding(false);
         b.setAllCaps(false);
         // 图标作为背景图层严格居中（22dp），避免空文本时 compound drawable 偏位
-        // Material 图标按钮：48dp 触摸区，圆形玻璃底，24dp 图标
-        LayerDrawable layer = new LayerDrawable(new Drawable[]{glassBg(24, false), icon(iconName, 24)});
+        LayerDrawable layer = new LayerDrawable(new Drawable[]{glassBg(18, false), icon(iconName, 22)});
         layer.setLayerGravity(1, Gravity.CENTER);
-        layer.setLayerSize(1, dp(24), dp(24));
+        layer.setLayerSize(1, dp(22), dp(22));
         b.setBackground(layer);
         b.setPadding(0, 0, 0, 0);
-        b.setMinHeight(dp(48)); b.setMinimumHeight(dp(48));
-        b.setMinWidth(dp(48)); b.setMinimumWidth(dp(48));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48));
-        lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+        b.setMinHeight(dp(44)); b.setMinimumHeight(dp(44));
+        b.setMinWidth(dp(44)); b.setMinimumWidth(dp(44));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(46), dp(44));
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         b.setLayoutParams(lp);
         if (l != null) b.setOnClickListener(l);
-        noShadow(b); installLiquidDrag(b);
         return b;
     }
     EditText roundedEdit() {
         EditText et = new EditText(this);
         et.setTextColor(textColor());
         et.setHintTextColor(subColor());
-        et.setBackground(glassBg(12, true)); // Material 输入框圆角
-        et.setPadding(dp(16), dp(14), dp(16), dp(14));
+        et.setBackground(roundedBg(18,
+            dark ? Color.argb(200, 34, 48, 68) : Color.argb(230, 255, 255, 255),
+            dark ? withAlpha(blend(Color.WHITE, accent(), 0.5f), 170)
+                 : withAlpha(blend(accent(), Color.rgb(100,116,139), 0.35f), 180)));
+        et.setPadding(dp(16), dp(12), dp(16), dp(12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(dp(6), dp(6), dp(6), dp(6));
@@ -1150,22 +776,19 @@ public class MainActivity extends Activity {
     Button sideBtn(String iconName, String label, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(tr(label));
-        b.setCompoundDrawablesWithIntrinsicBounds(icon(iconName, 24), null, null, null);
-        b.setCompoundDrawablePadding(dp(12));
+        b.setCompoundDrawablesWithIntrinsicBounds(icon(iconName, 20), null, null, null);
+        b.setCompoundDrawablePadding(dp(10));
         b.setIncludeFontPadding(false);
         b.setTextSize(15 * fontScale); b.setTextColor(textColor());
         b.setAllCaps(false); b.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        // 侧栏所有框统一圆角胶囊：圆角=高度一半（52/2=26dp），含文件访问权限框
-        b.setBackground(glassBtnBg(26));
-        glassElevation(b, 26, 0);
-        b.setPadding(dp(16), dp(6), dp(16), dp(6));
+        b.setBackground(glassBg(18, false));
+        b.setPadding(dp(14), dp(6), dp(10), dp(6));
         b.setMinHeight(dp(52)); b.setMinimumHeight(dp(52));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(8), dp(3), dp(8), dp(3));
+        lp.setMargins(dp(4), dp(3), dp(4), dp(3));
         b.setLayoutParams(lp);
         if (l != null) b.setOnClickListener(l);
-        noShadow(b);
         return b;
     }
     void updateStorageView() {
@@ -1181,10 +804,9 @@ public class MainActivity extends Activity {
     LinearLayout buildSidebar() {
         LinearLayout side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
-        side.setBackground(glassBg(20, true));
-        glassElevation(side, 20, 6);
-        side.setPadding(dp(8), dp(12), dp(8), dp(12));
-        TextView appTitle = tv("Setter管理器", 22, true, textColor());
+        side.setBackground(glassBg(24, true));
+        side.setPadding(dp(8), dp(8), dp(8), dp(8));
+        TextView appTitle = tv("Setter管理器", 20, true, textColor());
         appTitle.setSingleLine(true);
         appTitle.setPadding(dp(6), dp(4), dp(6), 0);
         side.addView(appTitle);
@@ -1192,23 +814,21 @@ public class MainActivity extends Activity {
         appSub.setSingleLine(true);
         appSub.setPadding(dp(6), dp(2), dp(6), dp(6));
         side.addView(appSub);
-        if (layoutStyle == 1) {
-        // 顶部搜索栏（胶囊形，点开搜索），设置和深浅色挪到侧栏底部
-        Button searchPill = btnIcon("search", "搜索文件", v -> showSearch(ap()));
-        searchPill.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        searchPill.setTextColor(subColor());
-        searchPill.setBackground(glassBg(26, true));
-        glassElevation(searchPill, 26, 0);
-        searchPill.setPadding(dp(16), dp(4), dp(16), dp(4));
-        LinearLayout.LayoutParams splp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        splp.setMargins(dp(8), dp(8), dp(8), dp(4));
-        side.addView(searchPill, splp);
-        }
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        Button themeBtn = btnIcon(dark ? "sun" : "moon", dark ? "浅色" : "深色", v -> {
+            themeMode = dark ? 1 : 2; dark = themeMode == 2; savePrefs(); rebuildUi();
+            toast(dark ? "已切换深色模式" : "已切换浅色模式");
+        });
+        head.addView(themeBtn, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        Button setBtn = btnIcon("settings", "设置", v -> showSettings());
+        head.addView(setBtn, new LinearLayout.LayoutParams(0, dp(48), 1f));
         if (!residentSidebar()) {
             Button closeBtn = btnIcon("close", "关闭", v -> closeDrawerAnimated());
-            side.addView(closeBtn);
+            head.addView(closeBtn, new LinearLayout.LayoutParams(0, dp(48), 1f));
         }
+        side.addView(head);
         storageView = tv("", 12, false, subColor());
         storageView.setPadding(dp(6), dp(8), dp(6), dp(2));
         side.addView(storageView);
@@ -1227,6 +847,7 @@ public class MainActivity extends Activity {
         sv.setFillViewport(true);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(sideBtn("search", "搜索文件", v -> showSearch(ap())));
         box.addView(tv("探索", 13, true, subColor()));
         box.addView(sideBtn("health", "文件体检", v -> showHealthCheck()));
         box.addView(sideBtn("clock", "时光机", v -> showTimeline()));
@@ -1249,41 +870,8 @@ public class MainActivity extends Activity {
         box.addView(sideBtn("ratio", "分栏比例", v -> showRatio()));
         box.addView(sideBtn("info", "关于", v -> showAbout()));
         box.addView(sideBtn("changelog", "更新日志", v -> showChangelog()));
-        box.setPadding(0, 0, 0, dp(64)); // 末尾留空，最后一项能滚出雾化区
         sv.addView(box);
-        // 雾化只加在侧栏列表底部、设置/深色按钮正上方：列表滚到这里渐隐
-        FrameLayout svWrap = new FrameLayout(this);
-        svWrap.addView(sv, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        FogView sideFog = new FogView();
-        FrameLayout.LayoutParams fogLp = new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(64));
-        fogLp.gravity = Gravity.BOTTOM;
-        svWrap.addView(sideFog, fogLp);
-        side.addView(svWrap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        // 底部：左侧长条设置，右侧短胶囊深浅色（仿简洁侧边导航的样子）
-        // 两个都是全胶囊圆框：圆角=高度一半（52/2=26dp），不是方框
-        LinearLayout foot = new LinearLayout(this);
-        foot.setOrientation(LinearLayout.HORIZONTAL);
-        foot.setGravity(Gravity.CENTER_VERTICAL);
-        Button setBtn = btnIcon("settings", "设置", v -> showSettings());
-        setBtn.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        setBtn.setBackground(glassBtnBg(26));
-        setBtn.setPadding(dp(18), dp(4), dp(16), dp(4));
-        glassElevation(setBtn, 26, 0);
-        LinearLayout.LayoutParams setLp = new LinearLayout.LayoutParams(0, dp(52), 1.6f);
-        setLp.setMargins(dp(8), dp(3), dp(4), dp(3));
-        foot.addView(setBtn, setLp);
-        Button themeBtn = btnIcon(dark ? "sun" : "moon", dark ? "浅色" : "深色", v -> {
-            themeMode = dark ? 1 : 2; dark = themeMode == 2; savePrefs(); rebuildUi();
-        });
-        themeBtn.setBackground(glassBtnBg(26));
-        themeBtn.setPadding(dp(16), dp(4), dp(16), dp(4));
-        glassElevation(themeBtn, 26, 0);
-        LinearLayout.LayoutParams themeLp = new LinearLayout.LayoutParams(0, dp(52), 1f);
-        themeLp.setMargins(dp(4), dp(3), dp(8), dp(3));
-        foot.addView(themeBtn, themeLp);
-        side.addView(foot);
+        side.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         updateStorageView();
         return side;
     }
@@ -1306,7 +894,7 @@ public class MainActivity extends Activity {
         root.setBackground(rootBg());
         mainRow = new LinearLayout(this);
         mainRow.setOrientation(LinearLayout.HORIZONTAL);
-        mainRow.setPadding(dp(10), dp(10), dp(10), dp(10));
+        mainRow.setPadding(dp(6), dp(6), dp(6), dp(6));
         root.addView(mainRow, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -1316,7 +904,7 @@ public class MainActivity extends Activity {
             // 外层容器供展开/折叠宽度动画，内层固定宽度，内容不被挤压
             DisplayMetrics dm0 = getResources().getDisplayMetrics();
             float wDp0 = dm0.widthPixels / dm0.density;
-            residentSidebarWidth = dp(Math.max(232, Math.min(300, wDp0 * 0.24f)));
+            residentSidebarWidth = dp(Math.max(260, Math.min(360, wDp0 * 0.28f)));
             residentSidebarWrap = new FrameLayout(this);
             residentSidebarWrap.setClipChildren(true);
             residentSidebarWrap.addView(sidebar, new FrameLayout.LayoutParams(
@@ -1324,7 +912,7 @@ public class MainActivity extends Activity {
             mainRow.addView(residentSidebarWrap, new LinearLayout.LayoutParams(
                 residentSidebarWidth, ViewGroup.LayoutParams.MATCH_PARENT));
             residentGap = new View(this);
-            mainRow.addView(residentGap, new LinearLayout.LayoutParams(dp(10), ViewGroup.LayoutParams.MATCH_PARENT));
+            mainRow.addView(residentGap, new LinearLayout.LayoutParams(dp(6), ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
         rightBox = new LinearLayout(this);
@@ -1334,10 +922,8 @@ public class MainActivity extends Activity {
         topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackground(glassBg(20, true)); // 顶栏圆角与侧栏/底栏一致
-        glassElevation(topBar, 20, 4);
-        topBar.setPadding(dp(8), dp(8), dp(8), dp(8));
-        topBar.setMinimumHeight(dp(56));
+        topBar.setBackground(glassBg(22, true));
+        topBar.setPadding(dp(6), dp(2), dp(6), dp(2));
         topBar.addView(iconBtn("menu", v -> {
             if (sidebarAnimating) return;
             if (residentSidebar()) collapseResidentSidebar();
@@ -1345,26 +931,23 @@ public class MainActivity extends Activity {
             else if (drawerOpen) closeDrawerAnimated();
             else openDrawerAnimated();
         }));
-        titleView = tv(singlePane() ? "文件" : "双栏浏览", 20, true, textColor());
+        titleView = tv(singlePane() ? "文件" : "双栏浏览", 16, true, textColor());
         titleView.setSingleLine(true);
         titleView.setPadding(dp(6), 0, dp(6), 0);
         topBar.addView(titleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         topPlus = iconBtn("plus", v -> showNew(ap())); topBar.addView(topPlus);
         topSearch = btnIcon("search", "搜索", v -> showSearch(ap()));
         topSearch.setTextColor(accentText());
-        topBar.addView(topSearch, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        topBar.addView(topSearch, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
         if (!singlePane()) {
             topStar = iconBtn("star", v -> showFavorites()); topBar.addView(topStar);
             topRecent = iconBtn("recent", v -> showRecent()); topBar.addView(topRecent);
         }
         topBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> adjustTopBar(r - l));
-        // 竖屏顶栏只留菜单/标题/新建/搜索/更多，深浅色和设置在抽屉里，不挤
-        topTheme = iconBtn(dark ? "sun" : "moon", v -> {
+        topBar.addView(iconBtn(dark ? "sun" : "moon", v -> {
             themeMode = dark ? 1 : 2; dark = themeMode == 2; savePrefs(); rebuildUi();
-        });
-        if (!singlePane()) topBar.addView(topTheme);
-        topSettings = iconBtn("settings", v -> showSettings());
-        if (!singlePane()) topBar.addView(topSettings);
+        }));
+        topBar.addView(iconBtn("settings", v -> showSettings()));
         topBar.addView(iconBtn("more", v -> showMore(ap())));
         rightBox.addView(topBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -1379,17 +962,15 @@ public class MainActivity extends Activity {
         splitBox.addView(divider, new LinearLayout.LayoutParams(dp(12), ViewGroup.LayoutParams.MATCH_PARENT));
         splitBox.addView(panes[1].container, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f - splitRatio));
         LinearLayout.LayoutParams splitLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        splitLp.setMargins(0, dp(8), 0, 0);
-        // 双栏不加雾化：雾化只在左边侧栏设置/深色上方（见 buildSidebar）
+        splitLp.setMargins(0, dp(6), 0, 0);
         rightBox.addView(splitBox, splitLp);
 
         // 选中后才浮现的底部操作条（不选中不占高度）
         actionBar = new LinearLayout(this);
         actionBar.setOrientation(LinearLayout.HORIZONTAL);
         actionBar.setGravity(Gravity.CENTER_VERTICAL);
-        actionBar.setBackground(glassBg(20, true));
-        glassElevation(actionBar, 20, 6);
-        actionBar.setPadding(dp(12), dp(8), dp(12), dp(8));
+        actionBar.setBackground(glassBg(22, true));
+        actionBar.setPadding(dp(8), dp(4), dp(8), dp(4));
         actionInfo = tv("", 13, true, textColor());
         actionInfo.setSingleLine(true);
         actionInfo.setPadding(dp(4), 0, dp(8), 0);
@@ -1416,45 +997,20 @@ public class MainActivity extends Activity {
         // 手机单栏：底部左右栏切换
         paneSwitchBar = new LinearLayout(this);
         paneSwitchBar.setOrientation(LinearLayout.HORIZONTAL);
-        paneSwitchBar.setBackground(glassBg(20, true));
-        glassElevation(paneSwitchBar, 20, 6);
-        paneSwitchBar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        paneSwitchBar.setBackground(glassBg(22, true));
+        paneSwitchBar.setPadding(dp(6), dp(4), dp(6), dp(4));
         for (int i = 0; i < 2; i++) {
             final int pi = i;
             Button pb = btnIcon(i == 0 ? "chevronLeft" : "chevronRight", i == 0 ? "左栏" : "右栏", v -> setActive(pi));
             pb.setGravity(Gravity.CENTER);
             pb.setTag("paneSwitch" + i);
-            paneSwitchBar.addView(pb, new LinearLayout.LayoutParams(0, dp(56), 1f)); // Material 底栏
+            paneSwitchBar.addView(pb, new LinearLayout.LayoutParams(0, dp(50), 1f));
         }
         paneSwitchBar.setVisibility(singlePane() ? View.VISIBLE : View.GONE);
         LinearLayout.LayoutParams psLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         psLp.setMargins(0, dp(6), 0, 0);
         rightBox.addView(paneSwitchBar, psLp);
 
-        if (layoutStyle == 2) {
-            // 底部导航：文件 / 搜索 / 工具箱 / 设置
-            LinearLayout bottomNav = new LinearLayout(this);
-            bottomNav.setOrientation(LinearLayout.HORIZONTAL);
-            bottomNav.setGravity(Gravity.CENTER_VERTICAL);
-            bottomNav.setBackground(glassBg(20, true));
-            glassElevation(bottomNav, 20, 6);
-            bottomNav.setPadding(dp(8), dp(6), dp(8), dp(6));
-            String[][] nav = {{"folder","文件"},{"search","搜索"},{"toolbox","工具箱"},{"settings","设置"}};
-            for (int i = 0; i < nav.length; i++) {
-                final int ni = i;
-                Button nb = btnIcon(nav[i][0], nav[i][1], v -> {
-                    if (ni == 1) showSearch(ap());
-                    else if (ni == 2) showToolbox();
-                    else if (ni == 3) showSettings();
-                });
-                if (ni == 0) nb.setTextColor(accentText());
-                bottomNav.addView(nb, new LinearLayout.LayoutParams(0, dp(56), 1f));
-            }
-            LinearLayout.LayoutParams bnLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            bnLp.setMargins(0, dp(8), 0, 0);
-            rightBox.addView(bottomNav, bnLp);
-        }
         statusView = tv("", 11, false, subColor());
         statusView.setSingleLine(true);
         statusView.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1475,7 +1031,7 @@ public class MainActivity extends Activity {
             sidebar = buildSidebar();
             drawerSidebar = sidebar;
             DisplayMetrics dm = getResources().getDisplayMetrics();
-            drawerWidthPx = Math.min((int)(dm.widthPixels * 0.86f), dp(320)) + dp(6); // Material 抽屉宽上限 320dp
+            drawerWidthPx = Math.min((int)(dm.widthPixels * 0.84f), dp(430)) + dp(6);
             FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
                 drawerWidthPx - dp(6), ViewGroup.LayoutParams.MATCH_PARENT);
             dlp.gravity = Gravity.LEFT;
@@ -1492,13 +1048,10 @@ public class MainActivity extends Activity {
             }
         }
 
-        polishTree(root);
         setContentView(root);
         try {
-            int bar = glassMode == 0
-                ? (isPureWhite() ? Color.WHITE : isPureBlack() ? Color.BLACK
-                    : dark ? Color.rgb(16,22,32) : Color.rgb(238,242,247))
-                : dark ? Color.rgb(12,18,36) : Color.rgb(226,240,255);
+            int bar = isPureWhite() ? Color.WHITE : isPureBlack() ? Color.BLACK
+                : dark ? Color.rgb(16,22,32) : Color.rgb(238,242,247);
             getWindow().setStatusBarColor(bar);
             getWindow().setNavigationBarColor(bar);
             int flags = getWindow().getDecorView().getSystemUiVisibility();
@@ -1533,8 +1086,9 @@ public class MainActivity extends Activity {
             for (int i = 0; i < paneSwitchBar.getChildCount(); i++) {
                 View ch = paneSwitchBar.getChildAt(i);
                 if (ch instanceof Button) {
-                    ch.setBackground(glassBg(18, i == active));
-                    ((Button) ch).setTextColor(i == active ? accentText() : subColor());
+                    GradientDrawable g = glassBg(18, i == active);
+                    if (i == active) g.setStroke(dp(2), accent());
+                    ch.setBackground(g);
                 }
             }
         }
@@ -1574,9 +1128,8 @@ public class MainActivity extends Activity {
         p.dir = new File(path);
         p.container = new PaneContainer(index);
         p.container.setOrientation(LinearLayout.VERTICAL);
-        p.container.setBackground(glassBg(16, false));
-        glassElevation(p.container, 16, 3);
-        p.container.setPadding(dp(8), dp(8), dp(8), dp(8));
+        p.container.setBackground(glassBg(22, false));
+        p.container.setPadding(dp(6), dp(4), dp(6), dp(4));
         // 栏头两行式：第一行标签+目录名+固定尺寸按钮，第二行完整路径小字+项数。
         // 宽度核算(2000px/1.75=1142dp,侧栏28%后右侧~822dp,50:50每栏~405dp,40:60窄栏~325dp):
         // 标签~54dp + 按钮44dp*个数 + 目录名弹性省略，总宽不超栏宽；窄栏隐藏主页/刷新收进更多。
@@ -1586,8 +1139,9 @@ public class MainActivity extends Activity {
         TextView label = tv(index == 0 ? "左栏" : "右栏", 13, true, accentText());
         p.labelView = label;
         label.setSingleLine(true);
-        label.setBackground(glassBg(8, true));
-        label.setPadding(dp(10), dp(6), dp(10), dp(6));
+        label.setBackground(roundedBg(14,
+            dark ? Color.argb(90, 64, 140, 220) : Color.argb(70, 120, 190, 255), 0));
+        label.setPadding(dp(9), dp(6), dp(9), dp(6));
         label.setOnClickListener(v -> setActive(index));
         head.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         p.dirNameView = tv(dirDisplayName(p.dir), 15, true, textColor());
@@ -1598,12 +1152,7 @@ public class MainActivity extends Activity {
         head.addView(p.dirNameView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         p.headUp = iconBtn("up", v -> { setActive(index); goUp(p); });
         p.headHome = iconBtn("home", v -> { setActive(index); navigate(p, new File(storageRoot())); });
-        p.headRefresh = iconBtn("refresh", v -> {
-            setActive(index); refresh(p);
-            v.setRotation(0f);
-            v.animate().rotation(360f).setDuration(450)
-                .setInterpolator(new DecelerateInterpolator()).start();
-        });
+        p.headRefresh = iconBtn("refresh", v -> { setActive(index); refresh(p); });
         p.headMore = iconBtn("more", v -> { setActive(index); showPaneHeadMenu(p); });
         head.addView(p.headUp); head.addView(p.headHome); head.addView(p.headRefresh); head.addView(p.headMore);
         p.container.addView(head);
@@ -1641,8 +1190,7 @@ public class MainActivity extends Activity {
             @Override public void onScrollStateChanged(AbsListView view, int state) {
                 if (state != AbsListView.OnScrollListener.SCROLL_STATE_IDLE) setActive(index);
             }
-            @Override public void onScroll(AbsListView view, int first, int count, int total) {
-            }
+            @Override public void onScroll(AbsListView view, int first, int count, int total) {}
         });
         p.list.setOnFocusChangeListener((v, hasFocus) -> { if (hasFocus) setActive(index); });
         p.container.setOnClickListener(v -> setActive(index));
@@ -1652,57 +1200,21 @@ public class MainActivity extends Activity {
 
     void setupDividerDrag() {
         divider.setOnTouchListener(new View.OnTouchListener() {
-            float startX, startY, startRatio;
-            boolean moved = false, toggled = false;
-            Runnable lockRun; ValueAnimator progAnim;
-            void cancelLock(View v) {
-                if (lockRun != null) v.removeCallbacks(lockRun);
-                if (progAnim != null) progAnim.cancel();
-                if (v instanceof DividerView) { ((DividerView) v).lockProgress = 0f; v.invalidate(); }
-            }
-            @Override public boolean onTouch(final View v, MotionEvent e) {
+            float startX; float startRatio;
+            @Override public boolean onTouch(View v, MotionEvent e) {
                 if (e.getAction() == MotionEvent.ACTION_DOWN) {
-                    startX = e.getRawX(); startY = e.getRawY(); startRatio = splitRatio;
-                    moved = false; toggled = false;
+                    startX = e.getRawX(); startRatio = splitRatio;
                     if (v instanceof DividerView) { ((DividerView) v).dragging = true; v.invalidate(); }
-                    // 长按锁定防误触：未锁时长按5秒锁定，已锁时长按3秒解锁
-                    final long need = splitLocked ? 3000 : 5000;
-                    progAnim = ValueAnimator.ofFloat(0f, 1f);
-                    progAnim.setDuration(need);
-                    progAnim.addUpdateListener(an -> {
-                        if (v instanceof DividerView) {
-                            ((DividerView) v).lockProgress = (Float) an.getAnimatedValue();
-                            v.invalidate();
-                        }
-                    });
-                    progAnim.start();
-                    lockRun = () -> {
-                        toggled = true;
-                        splitLocked = !splitLocked;
-                        savePrefs();
-                        v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                        toast(splitLocked ? "分栏已锁定，长按3秒解锁" : "分栏已解锁");
-                        cancelLock(v);
-                        v.invalidate();
-                    };
-                    v.postDelayed(lockRun, need);
                     return true;
                 } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
-                    float dx = e.getRawX() - startX, dy = e.getRawY() - startY;
-                    if (!moved && (Math.abs(dx) > dp(10) || Math.abs(dy) > dp(18))) {
-                        moved = true;
-                        cancelLock(v); // 开始拖了就不算长按
-                    }
-                    if (splitLocked || toggled) return true; // 锁定后拖不动，防误触
                     int w = splitBox.getWidth();
-                    if (w > 0 && moved) {
-                        splitRatio = Math.max(0.25f, Math.min(0.75f, startRatio + dx / w));
+                    if (w > 0) {
+                        splitRatio = Math.max(0.25f, Math.min(0.75f, startRatio + (e.getRawX() - startX) / w));
                         applySplit();
                     }
                     return true;
                 } else if (e.getAction() == MotionEvent.ACTION_UP
                         || e.getAction() == MotionEvent.ACTION_CANCEL) {
-                    cancelLock(v);
                     if (v instanceof DividerView) { ((DividerView) v).dragging = false; v.invalidate(); }
                     savePrefs(); updateStatus(); return true;
                 }
@@ -1755,22 +1267,14 @@ public class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(MainActivity.this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            if (layoutStyle == 2) {
-                // 卡片样式：一行一张大卡片，图标放大居左，留白多
-                row.setPadding(dp(16), dp(14), dp(16), dp(14));
-                row.setMinimumHeight(dp(84));
-                LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                cardLp.setMargins(dp(8), dp(5), dp(8), dp(5));
-                row.setLayoutParams(cardLp);
-                row.setBackground(glassBg(20, false));
-            } else {
-                row.setPadding(dp(16), dp(8), dp(16), dp(8));
-                row.setMinimumHeight(dp(64));
-            }
+            row.setPadding(dp(8), dp(7), dp(8), dp(7));
             boolean sel = pane.selected.contains(f.getAbsolutePath());
             if (sel) {
-                row.setBackground(glassBg(18, true));
+                GradientDrawable g = new GradientDrawable();
+                g.setCornerRadius(dp(18));
+                g.setColor(withAlpha(accent(), glassMode == 0 ? 55 : 85));
+                g.setStroke(dp(1), accent());
+                row.setBackground(g);
             }
             boolean isDir = paneIsDir(pane, f);
             ImageView icon = new ImageView(MainActivity.this);
@@ -1841,8 +1345,7 @@ public class MainActivity extends Activity {
 
     void setActive(int i) {
         i = Math.max(0, Math.min(1, i));
-        // 不画框了：正在用的那栏，标签前多一个小圆点，底色也稍微亮一点。
-        // 双指同时操作双栏时两边都带圆点；否则只标最后触摸的那栏。
+        // 双指同时操作双栏时两栏都画活动边框；否则只画最后触摸栏
         int mask = dualTouch() ? 0x3 : (1 << i);
         if (i == active && mask == activeUiMask && panes[i] != null && panes[i].container != null
                 && statusView != null) {
@@ -1853,13 +1356,9 @@ public class MainActivity extends Activity {
         for (int k = 0; k < 2; k++) {
             if (panes[k] == null || panes[k].container == null) continue;
             boolean on = (mask & (1 << k)) != 0;
-            panes[k].container.setBackground(glassBg(16, on));
-            if (panes[k].labelView != null) {
-                panes[k].labelView.setText(on ? (k == 0 ? "● 左栏" : "● 右栏")
-                                              : (k == 0 ? "左栏" : "右栏"));
-                panes[k].labelView.setTextColor(on ? accentText() : subColor());
-                panes[k].labelView.setBackground(glassBg(8, on));
-            }
+            GradientDrawable g = glassBg(22, on);
+            if (on) g.setStroke(dp(2), accent());
+            panes[k].container.setBackground(g);
         }
         activeUiMask = mask;
         applyPaneVisibility();
@@ -2038,8 +1537,30 @@ public class MainActivity extends Activity {
         return lv;
     }
 
-    // 底部面板背景：液态玻璃贴底面板，仅顶部大圆角，底部直角贴边
-    Drawable sheetBg() { return new GlassDrawable(28, true, true); }
+    // 底部面板背景：仅顶部大圆角，底部直角贴边（不再悬空弯曲）
+    GradientDrawable sheetBg() {
+        GradientDrawable bg = new GradientDrawable();
+        float r = dp(28);
+        // cornerRadii 顺序：左上、右上、右下、左下（每角 x,y）
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        if (isPureWhite()) {
+            bg.setColor(Color.WHITE);
+        } else if (isPureBlack()) {
+            bg.setColor(Color.rgb(12, 12, 14));
+        } else if (glassMode == 0) {
+            bg.setColor(dark ? Color.rgb(30, 40, 56) : Color.WHITE);
+        } else if (glassMode == 1) {
+            bg.setColors(dark ? new int[]{Color.argb(248, 52, 72, 98), Color.argb(248, 30, 44, 64)}
+                              : new int[]{Color.argb(250, 255, 255, 255), Color.argb(250, 226, 238, 250)});
+            bg.setOrientation(GradientDrawable.Orientation.TL_BR);
+        } else {
+            bg.setColors(dark ? new int[]{Color.argb(238, 70, 120, 190), Color.argb(238, 90, 70, 160)}
+                              : new int[]{Color.argb(242, 230, 245, 255), Color.argb(242, 255, 228, 246)});
+            bg.setOrientation(GradientDrawable.Orientation.TL_BR);
+        }
+        bg.setStroke(dp(1), dark ? Color.argb(140, 160, 200, 240) : Color.argb(150, 100, 116, 139));
+        return bg;
+    }
     // 真正贴底：gravity=BOTTOM、y=0 无间隙；手机铺满，平板居中限宽但底部贴边
     void applyBottomSheet(Dialog dialog, int maxWidthDp) {
         Window w = dialog.getWindow();
@@ -2064,29 +1585,7 @@ public class MainActivity extends Activity {
             | WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED;
         w.setAttributes(attrs);
         w.setDimAmount(0.45f);
-        try { w.setElevation(0f); } catch (Exception ignored) {}
-        // 装饰层按顶部圆角裁剪，背景/内容都不许方形超出圆角成大黑边
-        View decor = w.getDecorView();
-        decor.setBackground(sheetBg()); // 内容层本身不透明，不只靠窗口背景
-        noShadow(decor);
-        decor.setOutlineProvider(new ViewOutlineProvider() {
-            @Override public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + dp(28), dp(28));
-            }
-        });
-        decor.setClipToOutline(true);
         attachImeSync(dialog);
-        dialog.setOnShowListener(d -> { opaqueSheet(dialog); polishTree(w.getDecorView()); });
-    }
-    // show() 时系统可能按主题覆盖窗口背景，所以显示后再刷一遍：
-    // 窗口、装饰层、内容层三层都铺不透明 sheetBg，文字绝不和底下重叠。
-    void opaqueSheet(Dialog dialog) {
-        Window w = dialog.getWindow(); if (w == null) return;
-        w.setBackgroundDrawable(sheetBg());
-        View decor = w.getDecorView();
-        decor.setBackground(sheetBg());
-        View content = decor.findViewById(android.R.id.content);
-        if (content != null) content.setBackground(sheetBg());
     }
     // 贴底面板与输入法同步：键盘弹起面板平滑上移贴键盘顶部，
     // 键盘收起平滑落回底部。API 30+ 用 WindowInsetsAnimation 逐帧跟随
@@ -2211,10 +1710,9 @@ public class MainActivity extends Activity {
         panel.addView(t);
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView st = tv(subtitle, 12, false, subColor());
-            st.setSingleLine(false);
-            st.setMaxLines(10);
-            st.setLineSpacing(dp(2), 1.15f);
-            st.setPadding(dp(8), 0, dp(8), dp(10));
+            st.setSingleLine(true);
+            st.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            st.setPadding(dp(8), 0, dp(8), dp(8));
             panel.addView(st);
         }
         ScrollView sv = new ScrollView(this);
@@ -2230,7 +1728,7 @@ public class MainActivity extends Activity {
             row.setTextColor(textColor());
             row.setAllCaps(false);
             row.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-            row.setBackground(glassBtnBg(18));
+            row.setBackground(glassBg(18, false));
             row.setPadding(dp(18), dp(8), dp(14), dp(8));
             row.setMinHeight(dp(56)); row.setMinimumHeight(dp(56));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -2245,8 +1743,7 @@ public class MainActivity extends Activity {
         // 若先以超屏高度 show 再在 post 里缩高，面板会先占满/居中再往下掉贴底。
         int screenH = getResources().getDisplayMetrics().heightPixels;
         int contentH = items.size() * dp(62);
-        int subLines = subtitle == null ? 0 : subtitle.split("\n").length;
-        int maxSvH = Math.max(dp(180), (int)(screenH * 0.92f) - dp(150) - subLines * dp(20));
+        int maxSvH = Math.max(dp(180), (int)(screenH * 0.86f) - dp(185));
         panel.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             Math.min(contentH, maxSvH)));
         Button cancel = btn("取消", v -> dialog.dismiss());
@@ -2270,27 +1767,7 @@ public class MainActivity extends Activity {
         String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
         return mime == null ? "application/octet-stream" : mime;
     }
-    // 软件自己的分享框：列出能接收的应用，点哪个发哪个，不弹安卓原生分享框
-    void showOwnShare(Intent intent, String title) {
-        List<android.content.pm.ResolveInfo> apps;
-        try { apps = getPackageManager().queryIntentActivities(intent, 0); }
-        catch (Exception e) { apps = new ArrayList<>(); }
-        if (apps == null || apps.isEmpty()) { toast("没有能接收的应用"); return; }
-        List<MenuItem> items = new ArrayList<>();
-        for (android.content.pm.ResolveInfo ri : apps) {
-            final android.content.pm.ResolveInfo r = ri;
-            String label = String.valueOf(r.loadLabel(getPackageManager()));
-            items.add(new MenuItem("share", label, () -> {
-                try {
-                    Intent it = new Intent(intent);
-                    it.setClassName(r.activityInfo.packageName, r.activityInfo.name);
-                    it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    startActivity(it);
-                } catch (Exception e) { toast("打开失败：" + label); }
-            }));
-        }
-        showGlassMenu(title, "选一个应用发送", items);
-    }
+    // 点「分享」才调系统原生分享面板
     void shareSelected(Pane p, File single) {
         List<File> files = new ArrayList<>();
         if (p.multi && !p.selected.isEmpty()) files = selectedFiles(p);
@@ -2322,7 +1799,7 @@ public class MainActivity extends Activity {
             }
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             logAct("分享 " + shareable.size() + " 个文件");
-            showOwnShare(intent, "分享文件");
+            startActivity(Intent.createChooser(intent, "分享文件"));
         } catch (Exception e) {
             toast("分享失败：" + e.getMessage());
         }
@@ -2369,7 +1846,9 @@ public class MainActivity extends Activity {
         boolean ok = hasStoragePermission();
         permBtn.setText(tr(ok ? "文件访问权限：已授权" : "文件访问权限：未授权，点这里授予"));
         permBtn.setTextColor(ok ? textColor() : accentText());
-        permBtn.setBackground(glassBg(18, !ok));
+        GradientDrawable g = glassBg(18, !ok);
+        if (!ok) g.setStroke(dp(2), accent());
+        permBtn.setBackground(g);
     }
     void openAllFilesSettings() {
         if (Build.VERSION.SDK_INT >= 30) {
@@ -2402,9 +1881,7 @@ public class MainActivity extends Activity {
         String msg = "全部文件访问：" + (ok ? "已授权" : "未授权")
             + "\nAndroid/data 授权：" + (safGrantUri("data") != null ? "已授权" : "未授权")
             + "\nAndroid/obb 授权：" + (safGrantUri("obb") != null ? "已授权" : "未授权")
-            + "\n通知：" + (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ? "已授权" : "未授权")
-            + "\n安装应用：" + (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls() ? "已授权" : "未授权")
-            + "\n\n说明：全部文件访问用来浏览文件；应用列表用来在应用速览里看已装应用；安装应用是点 APK 时用的；通知是转换和局域网共享完成时提醒你；媒体读取是看图片视频音频的；Wi-Fi 状态是局域网共享看本机地址的；使用情况访问是看应用占用时才需要的，可选。不会一打开就全弹，用到哪项再申请哪项。通讯录、短信、定位这种跟文件管理没关系的，不加。";
+            + "\n\n说明：全部文件访问可浏览内部存储绝大部分目录；Android/data、Android/obb 受系统限制，可单独授权目录（SAF）；/data 等系统目录需 Root 只读浏览，这是系统限制。";
         List<MenuItem> items = new ArrayList<>();
         items.add(new MenuItem("key", ok ? "全部文件访问已授权（点此重新检查）" : "授予全部文件访问权限",
             () -> { if (ok) { refreshBoth(); updatePermButton(); toast("已刷新"); } else openAllFilesSettings(); }));
@@ -2412,32 +1889,6 @@ public class MainActivity extends Activity {
         items.add(new MenuItem("folder", "授权并浏览 Android/obb", () -> openRestrictedEntry("obb")));
         items.add(new MenuItem("lock", "Root 只读浏览", () -> openRootBrowser()));
         items.add(new MenuItem("folder", "打开根目录 /", () -> navigate(ap(), new File("/"))));
-        items.add(new MenuItem("app", "安装应用权限（点 APK 安装用）", () -> {
-            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:" + getPackageName()))); }
-            catch (Exception e) { toast("打开设置失败，请手动到设置里授权"); }
-        }));
-        items.add(new MenuItem("info", "通知权限（转换/共享完成提醒）", () -> {
-            if (Build.VERSION.SDK_INT >= 33) requestPermissions(
-                new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1002);
-            else toast("这个系统版本不用单独授权通知");
-        }));
-        items.add(new MenuItem("app", "使用情况访问（看应用占用，可选）", () -> {
-            try { startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
-            catch (Exception e) { toast("打开设置失败"); }
-        }));
-        items.add(new MenuItem("info", "设备信息", () -> {
-            android.os.BatteryManager bm = (android.os.BatteryManager) getSystemService(BATTERY_SERVICE);
-            int level = bm != null ? bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) : -1;
-            StatFs sf = new StatFs(storageRoot());
-            dlg().setTitle("设备信息").setMessage(
-                "机型：" + Build.MANUFACTURER + " " + Build.MODEL
-                + "\n安卓版本：" + Build.VERSION.RELEASE + "（API " + Build.VERSION.SDK_INT + "）"
-                + "\n电池：" + (level >= 0 ? level + "%" : "读不到")
-                + "\n内部存储：已用 " + fmtSize(sf.getTotalBytes() - sf.getAvailableBytes())
-                + "，可用 " + fmtSize(sf.getAvailableBytes()))
-                .setPositiveButton("关闭", null).show();
-        }));
         showGlassMenu("文件访问权限", msg, items);
     }
 
@@ -3167,11 +2618,7 @@ public class MainActivity extends Activity {
         p.headHome.setVisibility(narrow ? View.GONE : View.VISIBLE);
         p.headRefresh.setVisibility(narrow ? View.GONE : View.VISIBLE);
         p.headMore.setVisibility(narrow ? View.VISIBLE : View.GONE);
-        if (p.labelView != null) {
-            boolean on = (activeUiMask & (1 << p.index)) != 0;
-            String base = veryNarrow ? (p.index == 0 ? "左" : "右") : (p.index == 0 ? "左栏" : "右栏");
-            p.labelView.setText(tr(on ? "● " + base : base));
-        }
+        if (p.labelView != null) p.labelView.setText(tr(veryNarrow ? (p.index == 0 ? "左" : "右") : (p.index == 0 ? "左栏" : "右栏")));
         if (p.pathView != null) p.pathView.setVisibility(wdp < 280 ? View.GONE : View.VISIBLE);
     }
     void showPaneHeadMenu(Pane p) {
@@ -4706,7 +4153,6 @@ public class MainActivity extends Activity {
         box.addView(scope);
         box.addView(tv("文件类型", 14, true, textColor()));
         Spinner typeSp = new Spinner(this);
-        typeSp.setPopupBackgroundDrawable(sheetBg()); // 下拉列表也走不透明底
         String[] types = {"全部","文件夹","图片","视频","音频","文档","压缩包","APK"};
         typeSp.setAdapter(textAdapter(types));
         typeSp.setBackground(glassBg(18, false));
@@ -5098,16 +4544,9 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(10), dp(6), dp(10), dp(6));
-        // 顶部一行：搜索框 + 右上角三个点菜单（显示系统应用/排序都在里面）
-        LinearLayout headRow = new LinearLayout(this);
-        headRow.setOrientation(LinearLayout.HORIZONTAL);
-        headRow.setGravity(Gravity.CENTER_VERTICAL);
         EditText search = roundedEdit();
         search.setHint(tr("搜索应用名或包名"));
-        headRow.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button moreBtn = iconBtn("more", null);
-        headRow.addView(moreBtn);
-        box.addView(headRow);
+        box.addView(search);
         Button sortBtn = btn("排序：按名称（点我切换按大小）", null);
         box.addView(sortBtn);
         TextView info = tv("正在加载应用速览…", 12, false, subColor());
@@ -5117,7 +4556,6 @@ public class MainActivity extends Activity {
         List<AppInfo> all = new ArrayList<>();
         List<AppInfo> shown = new ArrayList<>();
         boolean[] sortBySize = {false};
-        boolean[] showSystem = {prefs.getBoolean("showSystemApps", false)}; // 默认不显示系统应用，难找
         BaseAdapter adapter = new BaseAdapter() {
             public int getCount() { return shown.size(); }
             public Object getItem(int i) { return shown.get(i); }
@@ -5145,12 +4583,11 @@ public class MainActivity extends Activity {
             String kw = search.getText().toString().trim().toLowerCase(Locale.US);
             shown.clear();
             for (AppInfo a : all)
-                if ((showSystem[0] || !a.system)
-                    && (kw.isEmpty() || a.label.toLowerCase(Locale.US).contains(kw) || a.pkg.toLowerCase(Locale.US).contains(kw)))
+                if (kw.isEmpty() || a.label.toLowerCase(Locale.US).contains(kw) || a.pkg.toLowerCase(Locale.US).contains(kw))
                     shown.add(a);
             Collections.sort(shown, (a,b) -> sortBySize[0] ? Long.compare(b.size, a.size)
                 : a.label.compareToIgnoreCase(b.label));
-            info.setText(tr("显示 " + shown.size() + " 个应用" + (showSystem[0] ? "（含系统应用）" : "（不含系统应用，右上角菜单可打开）")));
+            info.setText(tr("共 " + all.size() + " 个应用，显示 " + shown.size() + " 个（点应用处理）"));
             adapter.notifyDataSetChanged();
         };
         search.addTextChangedListener(new android.text.TextWatcher() {
@@ -5160,18 +4597,6 @@ public class MainActivity extends Activity {
         });
         lv.setOnItemClickListener((parent, view, pos, id) -> {
             if (pos < shown.size()) showAppOps(shown.get(pos));
-        });
-        moreBtn.setOnClickListener(v -> {
-            List<MenuItem> items = new ArrayList<>();
-            items.add(new MenuItem("app", showSystem[0] ? "隐藏系统应用" : "显示系统应用", () -> {
-                showSystem[0] = !showSystem[0];
-                prefs.edit().putBoolean("showSystemApps", showSystem[0]).apply();
-                refilter.run();
-            }));
-            items.add(new MenuItem("ratio", sortBySize[0] ? "按名称排序" : "按大小排序", () -> {
-                sortBySize[0] = !sortBySize[0]; refilter.run();
-            }));
-            showGlassMenu("应用速览", null, items);
         });
         sortBtn.setOnClickListener(v -> {
             sortBySize[0] = !sortBySize[0];
@@ -5570,7 +4995,6 @@ public class MainActivity extends Activity {
             .setNegativeButton("关闭", (d, w) -> { if (proc[0] != null) proc[0].destroy(); })
             .create();
         dlgRef.setOnShowListener(d -> {
-            opaqueSheet(dlgRef); polishTree(dlgRef.getWindow().getDecorView());
             Button start = dlgRef.getButton(AlertDialog.BUTTON_POSITIVE);
             start.setOnClickListener(v -> {
                 if (proc[0] != null) { proc[0].destroy(); proc[0] = null; start.setText(tr("开始转换")); return; }
@@ -6048,7 +5472,7 @@ public class MainActivity extends Activity {
             Button chip = new Button(this);
             chip.setText(tr(names[i]));
             if (i == current) chip.setCompoundDrawablesWithIntrinsicBounds(
-                Icons.make("check", Color.rgb(2,132,199), dp(16)), null, null, null);
+                Icons.make("check", light ? Color.rgb(40,48,64) : Color.WHITE, dp(16)), null, null, null);
             chip.setCompoundDrawablePadding(dp(6));
             chip.setTextSize(13 * fontScale);
             chip.setTextColor(light ? Color.rgb(40,48,64) : Color.WHITE);
@@ -6059,7 +5483,7 @@ public class MainActivity extends Activity {
             boolean mono = i == names.length - 1; // 纯白 / 纯黑
             if (mono && light) {
                 g.setColor(Color.WHITE);
-                g.setStroke(dp(i == current ? 3 : 1), i == current ? Color.rgb(2,132,199) : Color.rgb(147,197,253));
+                g.setStroke(dp(i == current ? 3 : 1), i == current ? Color.rgb(71,85,105) : Color.rgb(203,213,225));
             } else if (mono) {
                 g.setColor(Color.BLACK);
                 g.setStroke(dp(i == current ? 3 : 1), i == current ? Color.rgb(226,232,240) : Color.rgb(82,82,91));
@@ -6071,7 +5495,7 @@ public class MainActivity extends Activity {
                 g.setOrientation(GradientDrawable.Orientation.TL_BR);
                 g.setStroke(dp(i == current ? 3 : 1), Color.rgb(q[0],q[1],q[2]));
             }
-            chip.setBackground(g); noShadow(chip);
+            chip.setBackground(g);
             chip.setPadding(dp(14), dp(8), dp(14), dp(8));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
@@ -6080,42 +5504,16 @@ public class MainActivity extends Activity {
             chip.setOnClickListener(v -> {
                 if (light) { lightPalette = idx; themeMode = 1; dark = false; }
                 else { darkPalette = idx; themeMode = 2; dark = true; }
-                savePrefs(); rebuildUi(); reopenSettings();
+                savePrefs(); rebuildUi();
                 toast("配色：" + names[idx]);
             });
             row.addView(chip);
         }
-        // 配色行末尾加渐变入口：浅色/深色配色里都能选渐变，颜色在下面背景颜色里挑
-        Button gradChip = new Button(this);
-        gradChip.setText(tr("渐变色"));
-        gradChip.setTextSize(13 * fontScale); gradChip.setAllCaps(false);
-        gradChip.setTextColor(Color.WHITE);
-        GradientDrawable gg = new GradientDrawable();
-        gg.setCornerRadius(dp(18)); gg.setColors(gradColors());
-        gg.setOrientation(GradientDrawable.Orientation.TL_BR);
-        if (bgMode == 1) gg.setStroke(dp(3), Color.rgb(2,132,199));
-        gradChip.setBackground(gg); noShadow(gradChip);
-        gradChip.setPadding(dp(14), dp(8), dp(14), dp(8));
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
-        glp.setMargins(dp(4), dp(4), dp(4), dp(4));
-        gradChip.setLayoutParams(glp);
-        gradChip.setOnClickListener(v -> { bgMode = 1; savePrefs(); rebuildUi(); reopenSettings(); toast("已选渐变色，去设置背景颜色挑颜色"); });
-        row.addView(gradChip);
-        hsv.setHorizontalScrollBarEnabled(false);
         hsv.addView(row);
         return hsv;
     }
-    // 设置里单选互斥：选了新的，旧的选中态必须立刻消失。
-    // 主界面重建不会刷新已打开的设置弹窗，所以选择后重开设置并恢复滚动位置。
-    void reopenSettings() {
-        if (settingsSv != null) settingsScrollY = settingsSv.getScrollY();
-        if (settingsDlg != null) { try { settingsDlg.dismiss(); } catch (Exception ignored) {} settingsDlg = null; }
-        ui.post(() -> showSettings());
-    }
     void showSettings() {
         ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(sheetColor()); // 设置弹窗不透明底
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(10), dp(18), dp(10));
@@ -6124,55 +5522,38 @@ public class MainActivity extends Activity {
         int[] langVals = {1, 2, 0};
         RadioGroup lrg = new RadioGroup(this);
         for (int i = 0; i < 3; i++) {
-            RadioButton rb = new RadioButton(this); rb.setId(View.generateViewId());
+            RadioButton rb = new RadioButton(this);
             rb.setText(langNames[i]);
             rb.setTextSize(14 * fontScale); rb.setTextColor(textColor());
             rb.setButtonTintList(ColorStateList.valueOf(accentText()));
             rb.setChecked(langMode == langVals[i]);
             final int lv = langVals[i];
-            rb.setOnClickListener(v -> { langMode = lv; en = computeEnglish(); savePrefs(); rebuildUi(); reopenSettings(); });
+            rb.setOnClickListener(v -> { langMode = lv; en = computeEnglish(); savePrefs(); rebuildUi(); });
             lrg.addView(rb);
         }
         box.addView(lrg);
         box.addView(tv("\n玻璃效果（切换立即生效）", 16, true, textColor()));
         String[] glassNames = {
             "无玻璃 — 纯色界面，性能优先，最流畅",
-            "柔光 — 轻量半透明与柔和渐变，兼顾效果与流畅度",
-            "液态玻璃 — 极光背景透出毛玻璃面板，穹顶高光与边缘折射（默认）"};
+            "柔光 — 轻量半透明与柔和渐变（默认，兼顾效果与流畅度）",
+            "液态玻璃 — 完整半透明、高光、彩色渐变，最好看但更吃性能"};
         RadioGroup rg = new RadioGroup(this);
         for (int i = 0; i < 3; i++) {
-            RadioButton rb = new RadioButton(this); rb.setId(View.generateViewId());
+            RadioButton rb = new RadioButton(this);
             rb.setText(tr(glassNames[i]));
             rb.setTextSize(14 * fontScale); rb.setTextColor(textColor());
             rb.setButtonTintList(ColorStateList.valueOf(accentText()));
             rb.setChecked(glassMode == i);
             final int mode = i;
-            rb.setOnClickListener(v -> { glassMode = mode; savePrefs(); rebuildUi(); reopenSettings(); toast("已切换：" + glassNames[mode].split(" —")[0]); });
+            rb.setOnClickListener(v -> { glassMode = mode; savePrefs(); rebuildUi(); toast("已切换：" + glassNames[mode].split(" —")[0]); });
             rg.addView(rb);
         }
         box.addView(rg);
-        // 玻璃效果预览条：三档并排小样，点选档位后重建即刷新
-        LinearLayout glassPreview = new LinearLayout(this);
-        glassPreview.setOrientation(LinearLayout.HORIZONTAL);
-        String[] gpNames = {"无玻璃", "柔光", "液态玻璃"};
-        for (int i = 0; i < 3; i++) {
-            TextView chip = tv(gpNames[i], 13, glassMode == i, textColor());
-            chip.setGravity(Gravity.CENTER);
-            int savedMode = glassMode; glassMode = i;
-            chip.setBackground(glassBg(16, i == 2));
-            glassMode = savedMode;
-            chip.setPadding(dp(8), dp(14), dp(8), dp(14));
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            clp.setMargins(dp(4), dp(6), dp(4), dp(2));
-            glassPreview.addView(chip, clp);
-        }
-        box.addView(glassPreview);
         box.addView(tv("\n外观（默认跟随系统）", 16, true, textColor()));
         String[] themeNames = {"跟随系统（默认）","浅色模式","深色模式"};
         RadioGroup trg = new RadioGroup(this);
         for (int i = 0; i < 3; i++) {
-            RadioButton rb = new RadioButton(this); rb.setId(View.generateViewId());
+            RadioButton rb = new RadioButton(this);
             rb.setText(tr(themeNames[i])); rb.setTextSize(14 * fontScale);
             rb.setTextColor(textColor());
             rb.setButtonTintList(ColorStateList.valueOf(accentText()));
@@ -6181,7 +5562,7 @@ public class MainActivity extends Activity {
             rb.setOnClickListener(v -> {
                 themeMode = m;
                 dark = m == 0 ? ((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) : m == 2;
-                savePrefs(); rebuildUi(); reopenSettings(); toast("已切换：" + themeNames[m]);
+                savePrefs(); rebuildUi(); toast("已切换：" + themeNames[m]);
             });
             trg.addView(rb);
         }
@@ -6190,114 +5571,6 @@ public class MainActivity extends Activity {
         box.addView(paletteRow(true));
         box.addView(tv("\n深色配色（点选后切换到深色并立即生效）", 15, true, textColor()));
         box.addView(paletteRow(false));
-        box.addView(tv("\n布局风格", 15, true, textColor()));
-        String[] layoutNames = {"原生安卓（默认）", "简洁侧边导航", "底部导航 + 卡片"};
-        RadioGroup lrg2 = new RadioGroup(this);
-        for (int i = 0; i < 3; i++) {
-            RadioButton rb = new RadioButton(this); rb.setId(View.generateViewId());
-            rb.setText(tr(layoutNames[i]));
-            rb.setTextSize(14 * fontScale); rb.setTextColor(textColor());
-            rb.setButtonTintList(ColorStateList.valueOf(accentText()));
-            rb.setChecked(layoutStyle == i);
-            final int ls = i;
-            rb.setOnClickListener(v -> { layoutStyle = ls; savePrefs(); rebuildUi(); reopenSettings(); toast("布局：" + layoutNames[ls]); });
-            lrg2.addView(rb);
-        }
-        box.addView(lrg2);
-        box.addView(tv("\n背景颜色", 15, true, textColor()));
-        box.addView(tv("跟随配色就是配色本身的样子，纯白是纯白、纯黑是纯黑。想用渐变就选渐变色，颜色自己挑。", 12, false, subColor()));
-        LinearLayout bgRow = new LinearLayout(this);
-        bgRow.setOrientation(LinearLayout.HORIZONTAL);
-        String[] bgNames = {"跟随配色", "渐变色"};
-        for (int i = 0; i < 2; i++) {
-            final int m = i;
-            Button bb = btn(bgNames[i], v -> { bgMode = m; savePrefs(); rebuildUi(); reopenSettings(); });
-            if (bgMode == i) bb.setTextColor(accentText());
-            bgRow.addView(bb);
-        }
-        box.addView(bgRow);
-        if (bgMode == 1) {
-            LinearLayout presetRow = new LinearLayout(this);
-            presetRow.setOrientation(LinearLayout.HORIZONTAL);
-            for (int i = 0; i < GRAD_PRESET_NAMES.length; i++) {
-                final int pi = i;
-                Button pb = new Button(this);
-                pb.setText(tr(GRAD_PRESET_NAMES[i]));
-                pb.setTextSize(13 * fontScale); pb.setAllCaps(false);
-                pb.setTextColor(dark ? Color.WHITE : Color.rgb(40,48,64));
-                GradientDrawable pg = new GradientDrawable();
-                pg.setCornerRadius(dp(20));
-                if (pi < GRAD_PRESETS.length) {
-                    pg.setColors(GRAD_PRESETS[pi]);
-                    pg.setOrientation(GradientDrawable.Orientation.TL_BR);
-                } else pg.setColor(dark ? Color.rgb(51,65,85) : Color.rgb(226,232,240));
-                if (gradPreset == pi) pg.setStroke(dp(3), accentText());
-                pb.setBackground(pg);
-                pb.setPadding(dp(14), dp(8), dp(14), dp(8));
-                LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
-                plp.setMargins(dp(4), dp(4), dp(4), dp(4));
-                pb.setLayoutParams(plp);
-                pb.setOnClickListener(v -> { gradPreset = pi; savePrefs(); rebuildUi(); reopenSettings(); });
-                presetRow.addView(pb);
-            }
-            HorizontalScrollView phsv = new HorizontalScrollView(this);
-            phsv.addView(presetRow);
-            box.addView(phsv);
-            if (gradPreset >= GRAD_PRESETS.length) {
-                LinearLayout cntRow = new LinearLayout(this);
-                cntRow.setOrientation(LinearLayout.HORIZONTAL);
-                for (int n = 2; n <= 3; n++) {
-                    final int nn = n;
-                    Button cb = btn(n + " 色", v -> { gradCount = nn; if (gradSlot >= nn) gradSlot = 0; savePrefs(); rebuildUi(); reopenSettings(); });
-                    if (gradCount == n) cb.setTextColor(accentText());
-                    cntRow.addView(cb);
-                }
-                box.addView(cntRow);
-                LinearLayout slotRow = new LinearLayout(this);
-                slotRow.setOrientation(LinearLayout.HORIZONTAL);
-                for (int i = 0; i < gradCount; i++) {
-                    final int si = i;
-                    Button sb = new Button(this);
-                    sb.setText(tr("颜色 " + (i + 1)));
-                    sb.setTextSize(13 * fontScale); sb.setAllCaps(false);
-                    sb.setTextColor(Color.WHITE);
-                    GradientDrawable sg = new GradientDrawable();
-                    sg.setCornerRadius(dp(20)); sg.setColor(gradCustom[i]);
-                    if (gradSlot == i) sg.setStroke(dp(3), accentText());
-                    sb.setBackground(sg);
-                    sb.setPadding(dp(14), dp(8), dp(14), dp(8));
-                    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
-                    slp.setMargins(dp(4), dp(4), dp(4), dp(4));
-                    sb.setLayoutParams(slp);
-                    sb.setOnClickListener(v -> { gradSlot = si; reopenSettings(); });
-                    slotRow.addView(sb);
-                }
-                box.addView(slotRow);
-                int[] swatches = {0xFF38BDF8,0xFF3B82F6,0xFF6366F1,0xFFA78BFA,0xFFF472B6,0xFFF97316,
-                    0xFFFBBF24,0xFFA3E635,0xFF34D399,0xFF2DD4BF,0xFFF8FAFC,0xFF1E293B};
-                LinearLayout swRow = new LinearLayout(this);
-                swRow.setOrientation(LinearLayout.HORIZONTAL);
-                for (int col : swatches) {
-                    final int cc = col;
-                    Button wb = new Button(this);
-                    wb.setText("");
-                    GradientDrawable wg = new GradientDrawable();
-                    wg.setShape(GradientDrawable.OVAL); wg.setColor(cc);
-                    wg.setStroke(dp(1), dark ? Color.rgb(100,116,139) : Color.rgb(203,213,225));
-                    wb.setBackground(wg);
-                    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(dp(40), dp(40));
-                    wlp.setMargins(dp(4), dp(4), dp(4), dp(4));
-                    wb.setLayoutParams(wlp);
-                    wb.setOnClickListener(v -> { gradCustom[gradSlot] = cc; savePrefs(); rebuildUi(); reopenSettings(); });
-                    swRow.addView(wb);
-                }
-                HorizontalScrollView whsv = new HorizontalScrollView(this);
-                whsv.addView(swRow);
-                box.addView(whsv);
-            }
-        }
         CheckBox sideCb = new CheckBox(this);
         sideCb.setText(tr("平板横屏常驻左侧工具栏（手机/竖屏用左上角菜单按钮抽屉打开）"));
         sideCb.setTextColor(textColor());
@@ -6306,7 +5579,7 @@ public class MainActivity extends Activity {
         sideCb.setOnCheckedChangeListener((b, checked) -> {
             if ("tabletLandscape".equals(layoutMode) && !sidebarAnimating) {
                 if (checked) expandResidentSidebar(); else collapseResidentSidebar();
-            } else { sidebarVisible = checked; savePrefs(); rebuildUi(); reopenSettings(); }
+            } else { sidebarVisible = checked; savePrefs(); rebuildUi(); }
         });
         box.addView(sideCb);
         CheckBox trashCb = new CheckBox(this);
@@ -6336,7 +5609,7 @@ public class MainActivity extends Activity {
         sizeRow.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < sizes.length; i++) {
             final float sc = scales[i];
-            sizeRow.addView(btn(sizes[i], v -> { fontScale = sc; savePrefs(); rebuildUi(); reopenSettings(); }));
+            sizeRow.addView(btn(sizes[i], v -> { fontScale = sc; savePrefs(); rebuildUi(); }));
         }
         box.addView(sizeRow);
         box.addView(tv("\n默认排序", 16, true, textColor()));
@@ -6348,15 +5621,15 @@ public class MainActivity extends Activity {
             sortRow.addView(btn(sortNames[i], v -> { sortMode = m; savePrefs(); refreshBoth(); toast("排序：" + sortNames[m]); }));
         }
         box.addView(sortRow);
-        // 设置里不再放文件访问权限四个按钮（侧栏权限框入口保留）
-        box.addView(tv("\n反馈", 16, true, textColor()));
-        box.addView(btnIcon("share", "反馈给开发者", v -> showFeedback()));
+        box.addView(tv("\n文件访问权限", 16, true, textColor()));
+        box.addView(btnIcon("key", hasStoragePermission() ? "全部文件访问：已授权" : "授予全部文件访问权限",
+            v -> checkPermission(true)));
+        box.addView(btnIcon("folder", "授权并浏览 Android/data", v -> openRestrictedEntry("data")));
+        box.addView(btnIcon("folder", "授权并浏览 Android/obb", v -> openRestrictedEntry("obb")));
+        box.addView(btnIcon("lock", "Root 只读浏览", v -> openRootBrowser()));
         sv.addView(box);
-        settingsSv = sv;
-        settingsDlg = dlg().setTitle("设置").setView(sv)
-            .setPositiveButton("完成", null).create();
-        settingsDlg.show();
-        if (settingsScrollY > 0) sv.post(() -> sv.scrollTo(0, settingsScrollY));
+        dlg().setTitle("设置").setView(sv)
+            .setPositiveButton("完成", null).show();
     }
     // 启动动画：炫彩液态玻璃水滴旋转 -> 形变展开 -> 变成新桌面图标 + 字样淡入 -> 进入主界面
     // 纯 Canvas 绘制，固定约 1.5 秒，点按跳过；设置中可关闭（默认开启）。
@@ -6374,7 +5647,7 @@ public class MainActivity extends Activity {
         sv.setOnClickListener(v -> { if (splashFinish != null) splashFinish.run(); });
         root.addView(sv, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        ui.postDelayed(() -> { if (splashFinish != null) splashFinish.run(); }, 1400);
+        ui.postDelayed(() -> { if (splashFinish != null) splashFinish.run(); }, 1750);
     }
     class SplashView extends View {
         final long start = System.currentTimeMillis();
@@ -6388,106 +5661,130 @@ public class MainActivity extends Activity {
         }
         float clamp01(float v) { return Math.max(0f, Math.min(1f, v)); }
         float ease(float t) { return 1f - (1f - t) * (1f - t) * (1f - t); }
+        Path dropletPath(float cx, float cy, float r) {
+            Path p = new Path();
+            p.moveTo(cx, cy - 1.28f * r);
+            p.cubicTo(cx - 0.18f * r, cy - 0.55f * r, cx - r, cy - 0.25f * r, cx - r, cy + 0.28f * r);
+            p.cubicTo(cx - r, cy + 0.95f * r, cx - 0.55f * r, cy + 1.28f * r, cx, cy + 1.28f * r);
+            p.cubicTo(cx + 0.55f * r, cy + 1.28f * r, cx + r, cy + 0.95f * r, cx + r, cy + 0.28f * r);
+            p.cubicTo(cx + r, cy - 0.25f * r, cx + 0.18f * r, cy - 0.55f * r, cx, cy - 1.28f * r);
+            p.close();
+            return p;
+        }
         @Override protected void onDraw(android.graphics.Canvas c) {
             super.onDraw(c);
-            // 新开屏（约 1.4 秒）：图标从下方轻轻浮上来，周围一圈玻璃光环扩散，
-            // 名字随后淡入，最后整体淡出。点按跳过，设置里可关。
-            float t = clamp01((System.currentTimeMillis() - start) / 1400f);
+            float t = clamp01((System.currentTimeMillis() - start) / 1500f);
             int w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
-            float cx = w / 2f, cy = h * 0.42f;
-            paint.setShader(null);
-            paint.setColor(isPureWhite() ? Color.WHITE : isPureBlack() ? Color.BLACK
-                : dark ? Color.rgb(10,14,24) : Color.rgb(246,248,251));
+            float cx = w / 2f, cy = h * 0.44f;
+            float baseR = Math.min(w, h) * 0.16f;
+            // 背景：纯白/纯黑基底 + 柔和炫彩光晕（不刺眼）
+            paint.setShader(new LinearGradient(0, 0, w, h,
+                dark ? new int[]{Color.BLACK, Color.rgb(18, 20, 38), Color.BLACK}
+                     : new int[]{Color.WHITE, Color.rgb(238, 244, 255), Color.WHITE},
+                null, Shader.TileMode.CLAMP));
             paint.setAlpha(255);
             c.drawRect(0, 0, w, h, paint);
-            float rise = ease(clamp01(t / 0.45f));
-            float iconSize = Math.min(w, h) * 0.34f;
-            float iy = cy + (1f - rise) * dp(36);
-            // 玻璃光环：两圈描边向外扩散并变淡
-            for (int i = 0; i < 2; i++) {
-                float rt = clamp01((t - i * 0.18f) / 0.7f);
-                if (rt <= 0f) continue;
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(dp(1.5f));
-                paint.setColor(accent());
-                paint.setAlpha((int) (110 * (1f - rt)));
-                float rr = iconSize * (0.62f + rt * 0.55f);
-                c.drawCircle(cx, iy, rr, paint);
+            paint.setShader(null);
+            int[] blobColors = {Color.rgb(34, 211, 238), Color.rgb(139, 92, 246), Color.rgb(236, 72, 153)};
+            for (int i = 0; i < 3; i++) {
+                double ang = t * Math.PI * 2 + i * 2.1;
+                float bx = cx + (float) Math.cos(ang) * baseR * 1.7f;
+                float by = cy + (float) Math.sin(ang) * baseR * 1.25f;
+                paint.setColor(blobColors[i]);
+                paint.setAlpha(dark ? 42 : 34);
+                c.drawCircle(bx, by, baseR * 0.85f, paint);
             }
-            paint.setStyle(Paint.Style.FILL);
-            if (iconBmp != null) {
-                float sc = 0.86f + 0.14f * rise;
-                float half = iconSize / 2f * sc;
-                paint.setAlpha((int) (255 * clamp01(t / 0.3f)));
-                c.drawBitmap(iconBmp, null,
-                    new RectF(cx - half, iy - half, cx + half, iy + half), paint);
+            paint.setAlpha(255);
+            // 阶段一 0-0.45 水滴旋转入场；阶段二 0.45-0.78 形变成为图标；阶段三字样淡入
+            float spin = ease(clamp01(t / 0.45f));
+            float morph = ease(clamp01((t - 0.45f) / 0.33f));
+            float scaleIn = 0.55f + 0.45f * ease(clamp01(t / 0.30f));
+            float r = baseR * scaleIn * (1f - 0.18f * morph);
+            float rotation = 360f * spin;
+            // 图标底（深靛圆角方）随形变展开
+            if (morph > 0f) {
+                float half = r * 1.72f * (0.55f + 0.45f * morph);
+                RectF rect = new RectF(cx - half, cy - half, cx + half, cy + half);
+                paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
+                    new int[]{Color.rgb(30, 58, 138), Color.rgb(49, 46, 129), Color.rgb(15, 23, 42)},
+                    null, Shader.TileMode.CLAMP));
+                paint.setAlpha((int) (255 * morph));
+                c.drawRoundRect(rect, half * 0.45f, half * 0.45f, paint);
+                paint.setShader(null);
             }
-            float nameA = clamp01((t - 0.35f) / 0.35f);
-            if (nameA > 0f) {
+            // 水滴本体
+            c.save();
+            c.rotate(rotation, cx, cy);
+            // 形变后水滴略下移，与桌面图标中水滴位置一致
+            float dy = morph * r * 0.10f;
+            Path drop = dropletPath(cx, cy + dy, r);
+            paint.setShader(new LinearGradient(cx - r, cy - r, cx + r, cy + r,
+                new int[]{Color.rgb(34, 211, 238), Color.rgb(59, 130, 246),
+                          Color.rgb(139, 92, 246), Color.rgb(236, 72, 153)},
+                null, Shader.TileMode.CLAMP));
+            paint.setAlpha(255);
+            c.drawPath(drop, paint);
+            paint.setShader(null);
+            // 玻璃高光
+            c.save();
+            c.clipPath(drop);
+            paint.setColor(Color.WHITE);
+            paint.setAlpha(95);
+            c.save();
+            c.rotate(18f, cx - 0.4f * r, cy - 0.2f * r);
+            c.drawOval(new RectF(cx - 0.62f * r, cy - 0.72f * r + dy,
+                                 cx - 0.18f * r, cy + 0.28f * r + dy), paint);
+            c.restore();
+            c.restore();
+            // 白色文件夹字形（与桌面图标一致），旋转中后段浮现
+            float folderA = clamp01((t - 0.25f) / 0.25f);
+            if (folderA > 0f) {
+                float fw = 0.98f * r, fh = 0.72f * r;
+                float fx = cx - fw / 2f, fy = cy + 0.18f * r + dy;
+                paint.setColor(Color.WHITE);
+                paint.setAlpha((int) (238 * folderA));
+                c.drawRoundRect(new RectF(fx, fy - 0.16f * r, fx + 0.46f * fw, fy + 0.18f * r),
+                    0.10f * r, 0.10f * r, paint);
+                c.drawRoundRect(new RectF(fx, fy, fx + fw, fy + fh), 0.14f * r, 0.14f * r, paint);
+            }
+            c.restore();
+            // 末段与真实桌面图标交叉淡化，确保结尾图标与桌面完全一致
+            if (iconBmp != null && morph > 0.55f) {
+                float half = r * 1.72f;
+                RectF dst = new RectF(cx - half, cy - half, cx + half, cy + half);
+                paint.setAlpha((int) (255 * clamp01((morph - 0.55f) / 0.45f)));
+                c.drawBitmap(iconBmp, null, dst, paint);
+            }
+            paint.setAlpha(255);
+            // 字样淡入
+            float textA = ease(clamp01((t - 0.62f) / 0.30f));
+            if (textA > 0f) {
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTypeface(Typeface.DEFAULT_BOLD);
-                paint.setTextSize(dp(26));
+                paint.setTextSize(dp(27));
                 paint.setColor(textColor());
-                paint.setAlpha((int) (255 * nameA));
-                c.drawText(tr("Setter管理器"), cx, iy + iconSize * 0.72f, paint);
+                paint.setAlpha((int) (255 * textA));
+                float ty = cy + baseR * 2.15f + (1f - textA) * dp(14);
+                c.drawText(tr("Setter管理器"), cx, ty, paint);
                 paint.setTypeface(Typeface.DEFAULT);
                 paint.setTextSize(dp(14));
                 paint.setColor(subColor());
-                paint.setAlpha((int) (200 * nameA));
-                c.drawText(tr("双栏文件空间"), cx, iy + iconSize * 0.72f + dp(28), paint);
+                paint.setAlpha((int) (220 * textA));
+                c.drawText(tr("双栏文件空间"), cx, ty + dp(28), paint);
             }
+            // 整体淡出进入主界面
             if (t > 0.88f) {
                 paint.setColor(dark ? Color.BLACK : Color.WHITE);
                 paint.setAlpha((int) (255 * clamp01((t - 0.88f) / 0.12f)));
                 c.drawRect(0, 0, w, h, paint);
             }
-            paint.setAlpha(255);
             if (t < 1f) postInvalidateOnAnimation();
             else if (splashFinish != null) ui.post(splashFinish);
         }
     }
-    void showFeedback() {
-        String info = "Setter管理器 v1.5.6\n机型：" + Build.MANUFACTURER + " " + Build.MODEL
-            + "\n安卓：" + Build.VERSION.RELEASE + "（API " + Build.VERSION.SDK_INT + "）"
-            + "\n布局：" + layoutStyle + " 玻璃：" + glassMode + " 背景：" + bgMode;
-        List<MenuItem> items = new ArrayList<>();
-        items.add(new MenuItem("share", "去 GitHub Issues 反馈", () -> {
-            try {
-                String repo = isFfmpegEdition() ? "SetterManager-FFmpeg" : "SetterManager";
-                String url = "https://github.com/Yuyu-Eric/" + repo + "/issues/new?title="
-                    + Uri.encode("反馈：") + "&body=" + Uri.encode(info + "\n\n问题：");
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-            } catch (Exception e) { toast("打开 GitHub 失败"); }
-        }));
-        items.add(new MenuItem("share", "发邮件反馈（备选）", () -> {
-            try {
-                Intent it = new Intent(Intent.ACTION_SENDTO,
-                    Uri.parse("mailto:19055350973@163.com"));
-                it.putExtra(Intent.EXTRA_SUBJECT, "Setter管理器反馈");
-                it.putExtra(Intent.EXTRA_TEXT, info + "\n\n问题：");
-                showOwnShare(it, "发邮件反馈");
-            } catch (Exception e) { toast("没找到邮箱应用，邮箱是 19055350973@163.com"); }
-        }));
-        items.add(new MenuItem("copy", "复制 QQ：3953430260", () -> {
-            android.content.ClipboardManager cm = (android.content.ClipboardManager)
-                getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("qq", "3953430260"));
-            toast("QQ 已复制");
-        }));
-        items.add(new MenuItem("share", "分享反馈文本（可发到反馈收集）", () -> {
-            Intent it = new Intent(Intent.ACTION_SEND);
-            it.setType("text/plain");
-            it.putExtra(Intent.EXTRA_SUBJECT, "Setter管理器反馈");
-            it.putExtra(Intent.EXTRA_TEXT, info + "\n\n问题：");
-            showOwnShare(it, "反馈给开发者");
-        }));
-        showGlassMenu("反馈给开发者", "首选 GitHub Issues，备选 QQ：3953430260 / QQ邮箱：3953430260@qq.com / 邮箱：19055350973@163.com\n" + info, items);
-    }
     void showLicenses() {
-        String msg = "Setter管理器本体\nMIT License，原文见项目仓库 LICENSE 文件。\n"
-            + "\n液态玻璃边缘折射/色散画法参考\nAndroidLiquidGlass（Kyant0）Apache License 2.0\n源码：https://github.com/Kyant0/AndroidLiquidGlass\n"
-            + "\nLiquid-Glass-Android（QWEA0）MIT License\n源码：https://github.com/QWEA0/Liquid-Glass-Android\n";
+        String msg = "Setter管理器本体\nMIT License，原文见项目仓库 LICENSE 文件。\n";
         if (isFfmpegEdition()) {
             msg += "\nFFmpeg\nLGPL-2.1-or-later（本构建未启用 GPL / nonfree 组件，如 x264）\n源码：https://ffmpeg.org/download.html\n"
                 + "\nLAME 3.100（MP3 编码）\nLGPL-2.0\n源码：https://lame.sourceforge.io\n"
@@ -6497,7 +5794,7 @@ public class MainActivity extends Activity {
                 + "\nJunrar 8.1.2（RAR 解压）\nUnRar License（仅解压用途，不得用于开发 RAR 压缩）\n源码：https://github.com/junrar/junrar\n"
                 + "\n以上许可证原文与版权声明见项目仓库 LICENSES 文件夹。";
         } else {
-            msg += "\n以上许可证原文见项目仓库 LICENSES 文件夹。";
+            msg += "\n普通版不含第三方组件。FFmpeg 版的第三方许可证见其关于页与项目仓库 LICENSES 文件夹。";
         }
         dlg().setTitle("开源许可证").setMessage(msg)
             .setPositiveButton("关闭", null).show();
@@ -6507,7 +5804,7 @@ public class MainActivity extends Activity {
         Configuration c = getResources().getConfiguration();
         String glass = glassMode == 0 ? "无玻璃" : glassMode == 1 ? "柔光" : "液态玻璃";
         String msg = (isFfmpegEdition() ? "Setter管理器 FFmpeg版\n" : "Setter管理器\n")
-            + "版本 1.5.6（versionCode 30）\n"
+            + "版本 1.4.13（versionCode 23）\n"
             + "包名 " + getPackageName() + "\n\n"
             + (isFfmpegEdition()
                 ? "本版本内置 FFmpeg 7.1.5（LGPL-2.1-or-later，未启用 GPL/nonfree 组件）、LAME（LGPL-2.0）与 libogg/libvorbis（BSD-3-Clause）进行音频/视频格式转换：点开音频/视频文件即可转换，长按菜单与工具箱也有入口。FFmpeg 源码：https://ffmpeg.org/download.html ，LAME 源码：https://lame.sourceforge.io 。\n\n"
@@ -6532,7 +5829,7 @@ public class MainActivity extends Activity {
             + "查询应用列表权限用于应用速览。所有数据均保存在本机。\n\n"
             + "开发者\n"
             + "Yuyu-Eric\n"
-            + "QQ：3953430260\nQQ邮箱：3953430260@qq.com\n邮箱：19055350973@163.com\n\n"
+            + "QQ：3953430260\n\n"
             + "项目仓库\n"
             + (isFfmpegEdition()
                 ? "https://github.com/Yuyu-Eric/SetterManager-FFmpeg\n"
@@ -6542,8 +5839,8 @@ public class MainActivity extends Activity {
             + "开源与许可证\n"
             + "Setter管理器本体以 MIT 许可证开源。第三方组件许可证与源码链接见「更多功能 - 开源许可证」，许可证原文见项目仓库 LICENSES 文件夹。\n\n"
             + "反馈\n"
-            + "有问题去仓库 Issues 说一声就行，最好带上机型和怎么复现的，我好找。\n\n"
-            + "就我一个人慢慢改，更新不一定快，但会一直修。";
+            + "如遇问题，请通过项目仓库的 Issues 页面反馈，并附上设备型号、系统版本与复现步骤。\n\n"
+            + "Setter管理器为独立开发的文件管理工具。";
         dlg().setTitle("关于").setMessage(msg)
             .setNeutralButton("更新日志", (d, w) -> showChangelog())
             .setNegativeButton("项目仓库", (d, w) -> {
@@ -6555,47 +5852,7 @@ public class MainActivity extends Activity {
             .setPositiveButton("关闭", null).show();
     }
     void showChangelog() {
-        String msg = "v1.6.0（2026-12-15）\n"
-            + "· 左边文件访问权限框和侧栏所有框统一圆角胶囊。\n"
-            + "· 所有弹窗包括设置都加不透明背景，窗口/装饰层/内容层三层铺底，文字不再和底下重叠。\n"
-            + "· 设置里文件访问权限一栏四个按钮删掉了。\n"
-            + "· 雾化位置改对了：不在双栏上，在左边侧栏底部、设置和深色按钮上方，侧栏列表滚到那里渐渐雾化消失。\n"
-            + "· 设置和深色改成圆框胶囊了，圆角是高度的一半，不再是方框。\n\n"
-            + "v1.5.6（2026-12-15）\n"
-            + "· 黄色折射删掉了，文件夹到边缘、玻璃拖动都不再泛黄。\n"
-            + "· 顶部双栏按钮栏外面那个大长方形框改成圆角了，和侧栏、底栏一样的圆角。\n"
-            + "· 所有弹窗加了不透明雾化背景，点开文件/按钮不再透明、文字不再和底下重叠。\n\n"
-            + "v1.5.5（2026-12-15）\n"
-            + "· 液态玻璃能拖了：长按玻璃按钮左右拖，玻璃跟手拉伸、高光跟着走，松手弹回来，没有框。\n"
-            + "· 边缘折射：文件夹滚到上下边缘、玻璃拖到边缘时，边缘泛黄，越近越浓，离开就淡掉。\n"
-            + "· 圆角外那圈方形大黑边去掉了，按钮和弹窗都按圆角裁剪。面板框还在，是液态玻璃折射边框，不是灰框；浅色模式玻璃也看得见了。\n"
-            + "· 中间分栏线长按5秒锁定防误触，再长按3秒解锁，锁定时手柄上方有个小锁。\n"
-            + "· 刷新按钮修好了，箭头和圆弧对齐了，点一下还会转一圈。\n· 布局收回舒服的比例，按钮全套透明玻璃边框；设置里单选选了新的旧的立刻取消，不再两个一起选。\n\n"
-            + "v1.5.4（2026-12-15）\n"
-            + "· 灰框边全删了：面板不再描边、不加投影，内容按圆角裁剪，不切边。\n"
-            + "· 纯白就是纯白，按钮不再白到雾粉渐变；浅色/深色配色里加了渐变色入口，颜色自己选 2~3 个，整个界面一张渐变。\n"
-            + "· 功能页里面也重做了，不只换表面；滑动的大灰条去掉了。\n"
-            + "· 液态玻璃加了拖动高光，上下雾化真做出来了；改字号不会再把配色变回去。\n"
-            + "· 文件夹图标换回最早那种立体的。\n\n"
-            + "· 把左右栏外面那圈框去掉了。之前点哪栏哪栏就多一圈粗边，看着累；现在正在用的那栏只在「左栏/右栏」前面多一个小圆点，底色稍微亮一点，两根手指同时用两栏时两边都带圆点。底部那行状态没动。\n"
-            + "· 单栏切换按钮和多选选中的文件也不再描边了，选中就是底色变深加勾选框，够看了。\n"
-            + "· 背景的彩色光晕调淡了一些。上一版有点花，看久了眼睛累，这版收着点，玻璃还在。\n"
-            + "· 选了纯白还给渐变色是我不对，这版改了：纯白就是纯白、纯黑就是纯黑，不偷偷上色。想要渐变去设置「背景颜色」里自己选，有几组预设，也能自己挑 2~3 个颜色。\n"
-            + "· 玻璃边缘加了折射色散和镜面高光，画法参考了开源项目 AndroidLiquidGlass 和 Liquid-Glass-Android，许可证在仓库 LICENSES 里。\n"
-            + "· 布局按谷歌原生安卓的规范重排了：顶栏、导航抽屉条目、胶囊按钮、圆形图标按钮、列表行高和间距都照 Material 的尺寸来，玻璃只留在面板质感上。\n"
-            + "· 竖屏单独收拾了一遍：顶栏不再塞满图标，抽屉宽度、底栏切换、列表间距按手机的尺寸走。\n"
-            + "· 桌面图标换回 1.3.0 那个透明图标，原图没动，不加底板不高光。开屏动画重新做了一个，大概一秒半，点一下能跳过，设置里也能关。\n"
-            + "· 侧边栏改简洁了：顶部一个搜索栏，列表就是图标加文字，设置挪到底部；内容上下边缘加了雾化渐变，滚动时慢慢消失不硬切。\n"
-            + "· 布局能选了，设置里三种：原生安卓（默认）、简洁侧边导航、底部导航加卡片，选哪个记哪个。\n"
-            + "· 权限补了几个用得上的：安装应用、通知、媒体读取、Wi-Fi 状态、使用情况访问，权限中心都写了用途，用到再申请，不一打开全弹。跟文件管理没关系的通讯录短信定位没加。\n"
-            + "· 设置最底下加了反馈给开发者，QQ 和邮箱都在，点一下带上机型版本发过去。\n"
-            + "· 应用速览默认不显示系统应用了，太难找；想看点右上角三个点打开。顶部搜索框搜应用名或包名。\n\n"
-            + "v1.5.2（2026-12-15）\n"
-            + "· 液态玻璃大改版：极光彩色背景透出半透明毛玻璃面板，穹顶高光、斜向反光、边缘折射亮线与底部彩色折射，侧边栏/顶栏/双栏/底栏/贴底弹窗全部玻璃化并浮动投影\n"
-            + "· 默认档位改为液态玻璃（升级自动切换一次，设置里可改回柔光/无玻璃，三档差异明显并新增预览条）；纯白/纯黑配色下也保留极光底色，玻璃一眼可见\n"
-            + "· 按钮按下态玻璃加深描边点亮；输入框、栏目标签、选中行、分隔把手同步玻璃化；修复弹窗双层背景与投影矩形问题\n"
-            + "· 性能：静态玻璃绘制无逐帧模糊，列表行不套玻璃，滚动不掉帧\n\n"
-            + "v1.4.13（2026-12-14）\n"
+        String msg = "v1.4.13（2026-12-14）\n"
             + "· FFmpeg 版转换入口更醒目：点开音频/视频文件，播放页就有带图标的「转换格式 / 转换 / 提取音频」按钮；长按菜单与工具箱顶部同样有转换入口，不用再到处找\n"
             + "· ncm 文件如实提示：ncm 是网易云音乐加密格式，FFmpeg 不能直接解码，点开会说明需先解密为 mp3/flac 才能转换，并可查看详情、分享或用其他应用打开，不再假装能转\n"
             + "· 转换页三步说明（选格式、选码率、开始转换）；转换完成弹窗可直接播放或打开所在文件夹；转换成品在列表显示正确音频/视频图标\n\n"

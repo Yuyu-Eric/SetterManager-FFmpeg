@@ -68,7 +68,7 @@ build_one() {
 # 普通版
 build_one normal app/src/main/AndroidManifest.xml "setter-manager.apk" ""
 cp "$OUT/setter-manager.apk" "$OUT/Setter管理器.apk"
-cp "$OUT/setter-manager.apk" "$OUT/setter-manager-v1.6.0.apk"
+cp "$OUT/setter-manager.apk" "$OUT/setter-manager-v1.4.13.apk"
 
 # FFmpeg 版：包名加 _ffmpeg、应用名标注、Provider authority 跟随包名
 mkdir -p build-ffmpeg-manifest
@@ -79,5 +79,5 @@ sed -e 's/package="com.settermanager.poli"/package="com.settermanager.poli_ffmpe
 build_one ffmpeg build-ffmpeg-manifest/AndroidManifest.xml "setter-manager-ffmpeg.apk" \
   "ffmpeg-bin/arm64-v8a/libffmpeg.so"
 cp "$OUT/setter-manager-ffmpeg.apk" "$OUT/Setter管理器-FFmpeg版.apk"
-cp "$OUT/setter-manager-ffmpeg.apk" "$OUT/setter-manager-ffmpeg-v1.6.0.apk"
+cp "$OUT/setter-manager-ffmpeg.apk" "$OUT/setter-manager-ffmpeg-v1.4.13.apk"
 echo "ALL BUILD OK"

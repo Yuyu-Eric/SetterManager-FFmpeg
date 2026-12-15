@@ -2,7 +2,7 @@
 
 - 包名：`com.settermanager.poli_ffmpeg`（普通版包名加 `_ffmpeg`，可与普通版双装）
 - 应用名：Setter管理器 FFmpeg版
-- 版本：1.5.3（versionCode 27）
+- 版本：1.4.13（versionCode 23）
 - 体积：含 FFmpeg arm64 二进制，明显大于普通版（见发布页实际大小）
 - 适用：需要音频/视频格式转换的用户，仅 arm64 设备
 - 本版仓库：https://github.com/Yuyu-Eric/SetterManager-FFmpeg
@@ -39,4 +39,4 @@ export SETTER_KEYSTORE_PASS="你的签名口令"
 ./build-variants.sh
 ```
 
-产物：`Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` / `setter-manager-ffmpeg-v1.5.3.apk`。
+产物：`Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` / `setter-manager-ffmpeg-v1.4.13.apk`。

@@ -1,11 +1,7 @@
 # 开源许可证
 
 Setter管理器本体以 MIT 许可证发布，见仓库根目录 [`LICENSE`](../LICENSE)。
-两版共用：液态玻璃边缘折射/色散画法参考了 AndroidLiquidGlass（Kyant0，Apache-2.0，
-https://github.com/Kyant0/AndroidLiquidGlass）与 Liquid-Glass-Android（QWEA0，MIT，
-https://github.com/QWEA0/Liquid-Glass-Android），按纯 Java Canvas 重新实现，许可证原文
-见 `AndroidLiquidGlass-Apache-2.0.txt`、`Liquid-Glass-Android-MIT.txt`。
-FFmpeg 版另包含以下第三方组件，许可证原文均在本文件夹：
+普通版不含第三方组件。FFmpeg 版包含以下第三方组件，许可证原文均在本文件夹：
 
 | 组件 | 版本 | 许可证 | 原文 | 源码 |
 | --- | --- | --- | --- | --- |

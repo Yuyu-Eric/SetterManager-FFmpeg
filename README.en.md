@@ -3,7 +3,7 @@
 A dual-pane file manager designed for tablets and phones. On tablets in landscape it uses a sidebar with left/right dual panes; on phones and in portrait it switches to a drawer sidebar with single-pane browsing. Appearance follows the system light/dark mode by default, with multiple light and dark color schemes and three glass effects (No Glass / Soft Glow / Liquid Glass, Soft Glow by default), all with rounded corners.
 
 - Package: `com.settermanager.poli`
-- Version: 1.6.0 (versionCode 32)
+- Version: 1.4.13 (versionCode 23)
 - Requirements: Android 7.0 (API 24) or later, targetSdk 34
 - Tech stack: pure Java programmatic UI, no third-party libraries
 - Language: Simplified Chinese / English / Follow system (default: Simplified Chinese)
@@ -11,8 +11,7 @@ A dual-pane file manager designed for tablets and phones. On tablets in landscap
 Setter Manager is an independently developed file management tool.
 
 - Developer: [Yuyu-Eric](https://github.com/Yuyu-Eric)
-- QQ: 3953430260 (QQ mail: 3953430260@qq.com)
-- Email: 19055350973@163.com
+- QQ: 3953430260
 - Normal edition repository: https://github.com/Yuyu-Eric/SetterManager
 - FFmpeg edition repository: https://github.com/Yuyu-Eric/SetterManager-FFmpeg
 - 中文说明: [README.md](README.md)
@@ -76,7 +75,7 @@ export SETTER_KEYSTORE_PASS="your signing password"
 ./build-variants.sh   # both editions (FFmpeg edition needs ffmpeg-bin/arm64-v8a/libffmpeg.so, see ffmpeg-bin/FFMPEG-BUILD.md)
 ```
 
-Outputs: normal `Setter管理器.apk` / `setter-manager.apk` / `setter-manager-v1.6.0.apk`; FFmpeg `Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` / `setter-manager-ffmpeg-v1.6.0.apk`.
+Outputs: normal `Setter管理器.apk` / `setter-manager.apk` / `setter-manager-v1.4.13.apk`; FFmpeg `Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` / `setter-manager-ffmpeg-v1.4.13.apk`.
 
 The launcher icon is an original colorful liquid-glass droplet design: adaptive icon `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` (foreground `drawable/ic_launcher_foreground.png` over a gradient background), with per-density `mipmap-*/ic_launcher.png` for older systems. Text-only snapshot pushes may omit the binary icons; make sure they exist before building a clone.
 
@@ -102,48 +101,6 @@ All data stays on the device; the app does not collect or upload user data. LAN 
 - Duplicate detection in File Health Check uses size and file-header sampling; confirm before deleting
 
 ## Changelog
-
-### v1.6.0 (2026-12-15)
-
-- Frost/fog moved to the right place: not over the dual panes, but at the bottom of the left sidebar, above the Settings and Dark buttons, where the sidebar list fades out.
-- Settings and Dark buttons are now full pill/capsule shapes (corner radius = half the height, 26dp), no longer squarish; the file-access permission box and every sidebar box use the same capsule corners.
-- Every popup, Settings included, now has a fully opaque background (window, decor and content layers), so text never overlaps what is underneath.
-- Removed the four file-access permission buttons from Settings.
-
-### v1.5.6 (2026-12-15)
-
-- Removed the yellow edge refraction: folders at the list edge and dragged glass no longer glow yellow.
-- The top dual-pane button bar frame is now rounded, matching the sidebar/bottom bar (20dp).
-- All popups now have an opaque frosted background; text no longer overlaps the content underneath.
-
-### v1.5.5 (2026-12-15)
-
-- Liquid Glass buttons can be long-pressed and dragged sideways: they stretch with your finger, the highlight follows, and they spring back on release. No frame.
-- Yellow edge refraction: folders scrolling to the top/bottom edge and glass dragged near an edge glow yellow, stronger the closer they get.
-- Removed the square black shadow outside rounded corners (buttons/dialogs); content is clipped to the rounded corners.
-- Long-press the centre divider for 5 seconds to lock the split against accidental drags; long-press 3 seconds to unlock, with a small lock indicator.
-- Panel frames are back as liquid-glass refraction edges (white/cyan/violet-blue), not grey; Liquid Glass is clearly visible in light mode.
-- Comfortable layout proportions restored, all buttons get a transparent glass outline; settings single-choice is mutually exclusive.
-- Fixed the refresh icon (arrowhead now meets the arc); tapping it spins once.
-
-### v1.5.4 (2026-12-15)
-
-- Removed the thick frame around the active pane. It looked heavy; the pane in use now just gets a small dot before its label and a slightly brighter background. Two fingers on both panes means both get a dot. The status line at the bottom is unchanged.
-- The single-pane switch buttons and selected files no longer get an outline either — a darker background and the checkbox are enough.
-- Toned down the coloured glow in the background. The last version was a bit much to look at for long; the glass is still there, just calmer.
-- Picking pure white and still getting a gradient was wrong; fixed. Pure white is pure white and pure black is pure black now. If you want a gradient, pick one yourself under Settings > Background colour — a few presets, or choose your own 2-3 colours.
-- Added edge refraction/dispersion and a specular highlight to the glass, following the open-source AndroidLiquidGlass and Liquid-Glass-Android projects; licences are in the repo LICENSES folder.
-- Layout redone to stock Android Material sizing: app bar, navigation drawer items, pill buttons, round icon buttons, list row height and spacing. The glass stays in the panel finish.
-- Portrait phones got their own pass: the top bar is no longer crammed with icons, and drawer width, bottom pane switch and list spacing follow phone sizes.
-- Launcher icon is back to the transparent 1.3.0 one, untouched — no backing plate, no highlight. New splash animation, about a second and a half, tap to skip, can be turned off in Settings.
-- Three layouts in Settings: stock Android (default), simple side navigation, and bottom navigation with cards. Your choice is remembered.
-
-### v1.5.2 (2026-12-15)
-
-- Liquid Glass redesign: an aurora color backdrop (cyan/violet/pink/mint glows) shows through translucent frosted-glass panels with a dome highlight, diagonal sheen, refraction edge light (bright top, dark bottom) and a colored bottom refraction; sidebar, top bar, both panes, bottom action bar, bottom sheets, buttons and text fields are all glass with floating rounded shadows
-- Liquid Glass is now the default (one-time switch on upgrade); Settings can switch back to Soft Glow or No Glass, the three modes look clearly different and include a preview strip; Pure White/Pure Black keep the aurora backdrop so the glass stays visible
-- Pressed buttons deepen with a lit edge; selected rows, pane labels and the divider handle are glass too; fixed double sheet backgrounds and rectangular shadows
-- Performance: static glass drawing, no per-frame live blur, list rows carry no glass, scrolling stays smooth
 
 ### v1.4.13 (2026-12-14)
 
@@ -233,7 +190,7 @@ See [README.md](README.md) for the full changelog of earlier versions.
 
 ## Feedback
 
-Please report issues via [Issues](https://github.com/Yuyu-Eric/SetterManager/issues) in the project repository, with your device model, system version and steps to reproduce. You can also contact the developer on QQ: 3953430260, QQ mail: 3953430260@qq.com, or email: 19055350973@163.com.
+Please report issues via [Issues](https://github.com/Yuyu-Eric/SetterManager/issues) in the project repository, with your device model, system version and steps to reproduce. You can also contact the developer on QQ: 3953430260.
 
 ## License
 
