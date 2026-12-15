@@ -184,29 +184,57 @@ final class Icons {
         private void glyph() {
             String n = name;
             if ("folder".equals(n) || "folderOpen".equals(n)) {
-                // filled amber folder with a lighter front panel
-                int back = Color.rgb(224, 168, 60);
-                int front = Color.rgb(245, 197, 92);
-                fill.setColor(back); fill.setAlpha(alpha);
-                Path p = new Path();
-                p.moveTo(x(2.5f), y(19.5f));
-                p.lineTo(x(2.5f), y(6f));
-                p.quadTo(x(2.5f), y(4.5f), x(4f), y(4.5f));
-                p.lineTo(x(9f), y(4.5f));
-                p.lineTo(x(11.5f), y(7.5f));
-                p.lineTo(x(20f), y(7.5f));
-                p.quadTo(x(21.5f), y(7.5f), x(21.5f), y(9f));
-                p.lineTo(x(21.5f), y(19.5f));
-                p.close();
-                cv.drawPath(p, fill);
-                fill.setColor(front);
-                Path q = new Path();
-                q.moveTo(x(2.5f), y(19.5f));
-                q.lineTo(x(4.2f), y(10.5f));
-                q.lineTo(x(21.5f), y(10.5f));
-                q.lineTo(x(21.5f), y(19.5f));
-                q.close();
-                cv.drawPath(q, fill);
+                // 最早一代那种立体文件夹：后盖深黄带标签页，中间露出白纸，
+                // 前盖亮黄渐变+顶部高光+底部软阴影，一眼立体。
+                Paint fp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                // 底部软阴影
+                fp.setColor(Color.argb(55, 120, 80, 0));
+                cv.drawOval(new RectF(x(3f), y(19.2f), x(21.5f), y(21.6f)), fp);
+                // 后盖 + 标签页
+                fp.setShader(new android.graphics.LinearGradient(x(2f), y(4f), x(2f), y(20f),
+                    Color.rgb(238, 183, 74), Color.rgb(205, 142, 38),
+                    android.graphics.Shader.TileMode.CLAMP));
+                Path back = new Path();
+                back.moveTo(x(2.5f), y(20f));
+                back.lineTo(x(2.5f), y(6.2f));
+                back.quadTo(x(2.5f), y(4.6f), x(4.1f), y(4.6f));
+                back.lineTo(x(9.2f), y(4.6f));
+                back.lineTo(x(11.6f), y(7.6f));
+                back.lineTo(x(20f), y(7.6f));
+                back.quadTo(x(21.6f), y(7.6f), x(21.6f), y(9.2f));
+                back.lineTo(x(21.6f), y(20f));
+                back.close();
+                cv.drawPath(back, fp);
+                // 中间白纸
+                fp.setShader(null); fp.setColor(Color.rgb(255, 252, 240));
+                Path paper = new Path();
+                paper.moveTo(x(4.6f), y(18.6f));
+                paper.lineTo(x(5.6f), y(9.4f));
+                paper.lineTo(x(20.4f), y(9.4f));
+                paper.lineTo(x(20.4f), y(18.6f));
+                paper.close();
+                cv.drawPath(paper, fp);
+                // 前盖渐变
+                fp.setShader(new android.graphics.LinearGradient(x(2f), y(10f), x(2f), y(20.5f),
+                    Color.rgb(255, 214, 110), Color.rgb(242, 176, 62),
+                    android.graphics.Shader.TileMode.CLAMP));
+                Path front = new Path();
+                front.moveTo(x(2.5f), y(20f));
+                front.lineTo(x(4.4f), y(11.2f));
+                front.quadTo(x(4.6f), y(10.4f), x(5.4f), y(10.4f));
+                front.lineTo(x(21.6f), y(10.4f));
+                front.lineTo(x(21.6f), y(20f));
+                front.quadTo(x(21.6f), y(20.8f), x(20.8f), y(20.8f));
+                front.lineTo(x(3.3f), y(20.8f));
+                front.quadTo(x(2.5f), y(20.8f), x(2.5f), y(20f));
+                front.close();
+                cv.drawPath(front, fp);
+                // 前盖顶部高光
+                fp.setShader(new android.graphics.LinearGradient(x(2f), y(10.4f), x(2f), y(14f),
+                    Color.argb(150, 255, 255, 255), Color.argb(0, 255, 255, 255),
+                    android.graphics.Shader.TileMode.CLAMP));
+                cv.drawPath(front, fp);
+                fp.setShader(null);
                 fill.setColor(color); fill.setAlpha(alpha);
             } else if ("search".equals(n)) {
                 circle(10.5f, 10.5f, 6f, false);

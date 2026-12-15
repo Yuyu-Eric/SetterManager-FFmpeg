@@ -3,7 +3,7 @@
 A dual-pane file manager designed for tablets and phones. On tablets in landscape it uses a sidebar with left/right dual panes; on phones and in portrait it switches to a drawer sidebar with single-pane browsing. Appearance follows the system light/dark mode by default, with multiple light and dark color schemes and three glass effects (No Glass / Soft Glow / Liquid Glass, Soft Glow by default), all with rounded corners.
 
 - Package: `com.settermanager.poli`
-- Version: 1.5.3 (versionCode 27)
+- Version: 1.5.4 (versionCode 28)
 - Requirements: Android 7.0 (API 24) or later, targetSdk 34
 - Tech stack: pure Java programmatic UI, no third-party libraries
 - Language: Simplified Chinese / English / Follow system (default: Simplified Chinese)
@@ -76,7 +76,7 @@ export SETTER_KEYSTORE_PASS="your signing password"
 ./build-variants.sh   # both editions (FFmpeg edition needs ffmpeg-bin/arm64-v8a/libffmpeg.so, see ffmpeg-bin/FFMPEG-BUILD.md)
 ```
 
-Outputs: normal `Setter管理器.apk` / `setter-manager.apk` / `setter-manager-v1.5.3.apk`; FFmpeg `Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` / `setter-manager-ffmpeg-v1.5.3.apk`.
+Outputs: normal `Setter管理器.apk` / `setter-manager.apk` / `setter-manager-v1.5.4.apk`; FFmpeg `Setter管理器-FFmpeg版.apk` / `setter-manager-ffmpeg.apk` / `setter-manager-ffmpeg-v1.5.4.apk`.
 
 The launcher icon is an original colorful liquid-glass droplet design: adaptive icon `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` (foreground `drawable/ic_launcher_foreground.png` over a gradient background), with per-density `mipmap-*/ic_launcher.png` for older systems. Text-only snapshot pushes may omit the binary icons; make sure they exist before building a clone.
 
@@ -103,7 +103,7 @@ All data stays on the device; the app does not collect or upload user data. LAN 
 
 ## Changelog
 
-### v1.5.3 (2026-12-15)
+### v1.5.4 (2026-12-15)
 
 - Removed the thick frame around the active pane. It looked heavy; the pane in use now just gets a small dot before its label and a slightly brighter background. Two fingers on both panes means both get a dot. The status line at the bottom is unchanged.
 - The single-pane switch buttons and selected files no longer get an outline either — a darker background and the checkbox are enough.
